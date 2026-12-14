@@ -64,6 +64,8 @@
   #msg b{font-size:24px;font-weight:600;letter-spacing:.05em}
   #msg.top{top:calc(14px + env(safe-area-inset-top));text-shadow:0 1px 8px #000,0 0 2px #000;font-size:14px;line-height:1.6;pointer-events:none}
   #msg.top b{font-size:20px}
+  .cr{margin-top:6px;font-size:12px;letter-spacing:.06em;color:#99a}
+  #msg.top .cr{margin-top:4px}
   #cap{display:inline-block;margin-top:6px;padding:3px 12px;border-radius:20px;background:rgba(255,210,110,.18);color:#fd8;font-size:14px}
   .sl.demo span{color:#fd8}
   input[type=file]{display:none}
@@ -81,7 +83,7 @@
 </head>
 <body>
 <canvas id="cv-flow"></canvas><canvas id="cv-ring" class="fg"></canvas><canvas id="cv-bars" class="fg"></canvas><canvas id="cv-orbit" class="fg"></canvas><canvas id="cv-wave" class="fg"></canvas>
-<div id="msg"><b>Schumann Visualizer</b><br>Tap <b style="font-size:inherit">Input</b> to start<br><small>No source? Try <b style="font-size:inherit">Demo</b></small></div>
+<div id="msg"><b>Schumann Visualizer</b><br>Tap <b style="font-size:inherit">Input</b> to start<br><small>No source? Try <b style="font-size:inherit">Demo</b></small><div class="cr">© 2026 Studio T2R0</div></div>
 <div id="ui">
   <div id="adj" hidden>
     <div class="head"><span id="tName"></span><button id="bReset">Reset</button><button id="bClose">Done</button></div>
@@ -356,13 +358,14 @@ function startAttract(){
   if(att||src)return;att=true;attStep=-1;attT0=performance.now();
   attSnap={cfg:JSON.stringify(cfg),order:[...order]};
   const m=$('msg');m.style.display='';m.classList.add('top');
-  m.innerHTML='<b>Schumann Visualizer</b><br>Tap <b style="font-size:inherit">Input</b> to start · <b style="font-size:inherit">Demo</b> plays sound<br><span id="cap"></span>';
+  m.innerHTML='<b>Schumann Visualizer</b><br>Tap <b style="font-size:inherit">Input</b> to start · <b style="font-size:inherit">Demo</b> plays sound<br><span id="cap"></span><div class="cr">© 2026 Studio T2R0</div>';
 }
 function stopAttract(){
   if(!att)return;att=false;
   cfg=JSON.parse(attSnap.cfg);order=attSnap.order;for(const k in ang)ang[k]=0;
   MODES.forEach(([k])=>X[k].clearRect(0,0,W,H));waveHist.length=0;
   document.querySelectorAll('#adj .sl').forEach(d=>d.classList.remove('demo'));
+  if(!ac){tbuf=fbuf=null}   // 入力がまだなら、デモの波形を残さない
   showAdj(false);upd();applyBri();
   const m=$('msg');m.classList.remove('top');m.innerHTML=START_MSG;if(src)m.style.display='none';
 }
