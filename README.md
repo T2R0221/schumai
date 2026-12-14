@@ -7,6 +7,10 @@ DIYアンビエント楽器（シューマン共振ドローン）の演奏表�
 
 **開く:** https://t2r0221.github.io/schumai/
 
+- 取扱説明書（PDF）: https://t2r0221.github.io/schumai/schumai-manual.pdf
+- 操作ビデオ（横長）: https://t2r0221.github.io/schumai/schumai-guide-landscape.mp4
+- 操作ビデオ（縦長）: https://t2r0221.github.io/schumai/schumai-guide-portrait.mp4
+
 ## 使い方
 開くとまず開始画面のデモが流れる（音は出ない）。見せ方が切り替わり、スライダーが自動で動いて調整の効き方を見せる。操作パネルを使うか、設定を変えるキー（1〜6・A・C・R・D・M・S・↑↓）を押すと止まり、元の設定に戻る。画面のクリックや F（全画面）・H では止まらない。入力がないまま30秒たつとまた始まる。
 
