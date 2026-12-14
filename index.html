@@ -204,6 +204,7 @@ addEventListener('pointerdown',pokeUI);addEventListener('pointermove',pokeUI);po
 // マウスも指と同じ：クリックした所へ移し、押したままドラッグしている間だけついてくる（離すとその場に止まる）
 let drag=false;
 function aim(e){
+  if(att)return;   // デモ中は画面をクリックしても中心を動かさない
   if(e.type==='pointerdown'){drag=!e.target.closest('#ui')}
   if(!follow||!drag||e.target.closest('#ui')&&e.type==='pointerdown')return;
   if(e.type==='pointermove'&&!e.buttons){drag=false;return}
@@ -530,8 +531,9 @@ drawPresets();
 $('bStop').onclick=()=>{stopSrc();$('dev').style.display='none';MODES.forEach(([k])=>X[k].clearRect(0,0,W,H));waveHist.length=0;
   showAdj(false);$('msg').innerHTML=START_MSG;$('msg').style.display='';setTimeout(startAttract,0)};
 function armIdle(){clearTimeout(attIdle);attIdle=setTimeout(()=>{if(!src)startAttract()},30000)}
-addEventListener('pointerdown',()=>{stopAttract();armIdle()},true);
-addEventListener('keydown',()=>{stopAttract();armIdle()},true);
+// デモを止めるのは、操作パネルを使ったときと、設定を変えるキーを押したときだけ。画面のクリックや F（全画面）・H では止めない
+addEventListener('pointerdown',e=>{if(e.target.closest('#ui'))stopAttract();armIdle()},true);
+addEventListener('keydown',e=>{if(/^[1-6acdmrs]$/i.test(e.key)||/^Arrow(Up|Down)$/.test(e.key))stopAttract();armIdle()},true);
 startAttract();
 requestAnimationFrame(frame);
 // キーボード（Mac）：1〜6 見せ方（オン＋対象／対象に切り替え／対象ならオフ）／C 中心の追従・固定／R 中央に戻す／F 全画面／D デモ音／M 入力／S 停止して開始画面へ／Shift+1〜5 プリセット呼び出し／A 調整の小窓／Esc 閉じる／H 操作パネル／↑↓ 感度（対象の見せ方）
