@@ -146,6 +146,8 @@ function save(){applyBri();if(typeof att!=='undefined'&&att)return;try{localStor
 let svT;function saveSoon(){clearTimeout(svT);svT=setTimeout(save,500)}
 
 const C={},X={};MODES.forEach(([k])=>{C[k]=$('cv-'+k);X[k]=C[k].getContext('2d')});
+// 画面を消すときは、必ず座標（移動・回転）を元に戻してから全体を消す。戻さないと中心から右下だけが消えて黒い四角が残る
+const clr=k=>{X[k].setTransform(1,0,0,1,0,0);X[k].clearRect(0,0,W,H)};
 let W,H,DPR;
 // 中心は見せ方ごと。P＝いま描いている位置（なめらかに cfg の位置へ近づく）
 const P={};MODES.forEach(([k])=>P[k]={x:0,y:0});let follow=true;
@@ -223,9 +225,9 @@ const target=()=>order[order.length-1];
 MODES.forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l;b.dataset.k=k;
   b.onclick=()=>{
     // オフ→オンにして対象に／オンだが対象でない→対象にするだけ（消さない）／対象（金枠）→オフ
-    if(!order.includes(k)){order.push(k);X[k].clearRect(0,0,W,H);if(k==='wave')waveHist.length=0;if(k==='text')words=[]}
+    if(!order.includes(k)){order.push(k);clr(k);if(k==='wave')waveHist.length=0;if(k==='text')words=[]}
     else if(k!==target()){order=order.filter(m=>m!==k);order.push(k)}
-    else{order.pop();X[k].clearRect(0,0,W,H)}
+    else{order.pop();clr(k)}
     upd()};$('modes').appendChild(b)});
 // Text 専用の Style 切り替え（Words／Sounds／Translate）
 document.querySelectorAll('#styleRow button').forEach(b=>b.onclick=()=>{cfg.text.style=+b.dataset.v;words=[];save();upd()});
@@ -260,8 +262,8 @@ const waveHist=[];   // オシロ：1コマごとに波形の点を数個ずつ�
 function frame(now){
   requestAnimationFrame(frame);
   const dt=Math.min(0.1,(now-last)/1000);last=now;
-  if(!att&&!src)return;   // 何も鳴っていない開始画面では描かない
-  if(att){synth(dt);attTick(now)}else if(an){an.getFloatTimeDomainData(tbuf);an.getByteFrequencyData(fbuf)}
+  // 入力がないときは、デモと同じ波形を音なしで流して動かし続ける（開始画面で見せ方や調整を試せる）
+  if(att){synth(dt);attTick(now)}else if(src&&an){an.getFloatTimeDomainData(tbuf);an.getByteFrequencyData(fbuf)}else synth(dt);
   if(!tbuf)return;
   // 音量（RMS）と重心周波数による色相（全体共通）
   let rms=0;for(let i=0;i<tbuf.length;i++)rms+=tbuf[i]*tbuf[i];rms=Math.sqrt(rms/tbuf.length);
@@ -491,8 +493,8 @@ function attTick(now){
   const el=Math.max(0,(now-attT0)/1000),i=Math.floor(el/STEP_T)%STEPS.length,u=(el%STEP_T)/STEP_T,st=STEPS[i],e=u<.5?2*u*u:1-2*(1-u)*(1-u);
   if(i!==attStep){
     if(i===0){MODES.forEach(([k])=>cfg[k]=def(k));for(const k in ang)ang[k]=0;applyBri()}
-    attStep=i;for(const k of st.on)if(!order.includes(k)){X[k].clearRect(0,0,W,H);if(k==='wave')waveHist.length=0;if(k==='text')words=[]}
-    MODES.forEach(([k])=>{if(!st.on.includes(k))X[k].clearRect(0,0,W,H)});
+    attStep=i;for(const k of st.on)if(!order.includes(k)){clr(k);if(k==='wave')waveHist.length=0;if(k==='text')words=[]}
+    MODES.forEach(([k])=>{if(!st.on.includes(k))clr(k)});
     order=[...st.on];upd();showAdj(true);
     document.querySelectorAll('#adj .sl').forEach(d=>d.classList.toggle('demo',d.dataset.p===st.p));
     $('cap').textContent=st.c;
@@ -510,9 +512,8 @@ function startAttract(){
 function stopAttract(){
   if(!att)return;att=false;
   cfg=JSON.parse(attSnap.cfg);order=attSnap.order;for(const k in ang)ang[k]=0;
-  MODES.forEach(([k])=>X[k].clearRect(0,0,W,H));waveHist.length=0;
+  MODES.forEach(([k])=>clr(k));waveHist.length=0;
   document.querySelectorAll('#adj .sl').forEach(d=>d.classList.remove('demo'));
-  if(!ac){tbuf=fbuf=null}   // 入力がまだなら、デモの波形を残さない
   showAdj(false);upd();applyBri();
   const m=$('msg');m.classList.remove('top');m.innerHTML=START_MSG;if(src)m.style.display='none';
 }
@@ -526,11 +527,11 @@ for(let i=0;i<5;i++){const b=document.createElement('button');b.className='ps';b
   b.onclick=()=>{if(saving){presets[i]={cfg:JSON.parse(JSON.stringify(cfg)),order:[...order]};try{localStorage.setItem('sv-presets',JSON.stringify(presets))}catch(e){}setSaving(false);drawPresets()}
     else loadPreset(i)}}
 function loadPreset(i){const p=presets[i];if(!p)return;
-  MODES.forEach(([k])=>{cfg[k]={...def(k),...(p.cfg[k]||{})};X[k].clearRect(0,0,W,H)});order=[...p.order];for(const k in ang)ang[k]=0;waveHist.length=0;save();upd();applyBri()}
+  MODES.forEach(([k])=>{cfg[k]={...def(k),...(p.cfg[k]||{})};clr(k)});order=[...p.order];for(const k in ang)ang[k]=0;waveHist.length=0;save();upd();applyBri()}
 $('bSave').onclick=()=>setSaving(!saving);
 drawPresets();
 // Stop：入力・デモ音・曲を止めて開始画面（デモ表示）に戻る
-$('bStop').onclick=()=>{stopSrc();$('dev').style.display='none';MODES.forEach(([k])=>X[k].clearRect(0,0,W,H));waveHist.length=0;
+$('bStop').onclick=()=>{stopSrc();$('dev').style.display='none';MODES.forEach(([k])=>clr(k));waveHist.length=0;
   showAdj(false);$('msg').innerHTML=START_MSG;$('msg').style.display='';setTimeout(startAttract,0)};
 function armIdle(){clearTimeout(attIdle);attIdle=setTimeout(()=>{if(!src)startAttract()},30000)}
 // デモを止めるのは、操作パネルを使ったときと、設定を変えるキーを押したときだけ。画面のクリックや F（全画面）・H では止めない
