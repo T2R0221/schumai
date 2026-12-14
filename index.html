@@ -147,7 +147,12 @@ $('bCenter').onclick=()=>{setFollow(false);const t=target();if(t){cfg[t].x=cfg[t
 let order=['ring'];
 const target=()=>order[order.length-1];
 MODES.forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l;b.dataset.k=k;
-  b.onclick=()=>{if(order.includes(k)){order=order.filter(m=>m!==k)}else{order.push(k)}X[k].clearRect(0,0,W,H);if(k==='wave')waveHist.length=0;upd()};$('modes').appendChild(b)});
+  b.onclick=()=>{
+    // オフ→オンにして対象に／オンだが対象でない→対象にするだけ（消さない）／対象（金枠）→オフ
+    if(!order.includes(k)){order.push(k);X[k].clearRect(0,0,W,H);if(k==='wave')waveHist.length=0}
+    else if(k!==target()){order=order.filter(m=>m!==k);order.push(k)}
+    else{order.pop();X[k].clearRect(0,0,W,H)}
+    upd()};$('modes').appendChild(b)});
 function upd(){
   [...$('modes').children].forEach(b=>{b.classList.toggle('on',order.includes(b.dataset.k));b.classList.toggle('tgt',b.dataset.k===target())});
   C.flow.style.opacity=order.length>1?0.5:1;   // 重ねるときは「流れ」を背景として暗めに
@@ -234,7 +239,7 @@ function drawFlow(bg,s,h){
   }
 }
 requestAnimationFrame(frame);
-// キーボード（Mac）：1〜5 見せ方を重ねる（押すたびオン／オフ）／C 中心の追従・固定／R 中央に戻す／F 全画面／D デモ音／M 入力／H 操作パネル／↑↓ 感度（対象の見せ方）
+// キーボード（Mac）：1〜5 見せ方（オン＋対象／対象に切り替え／対象ならオフ）／C 中心の追従・固定／R 中央に戻す／F 全画面／D デモ音／M 入力／H 操作パネル／↑↓ 感度（対象の見せ方）
 addEventListener('keydown',e=>{
   if(e.target.tagName==='SELECT')return;
   const k=e.key.toLowerCase();
