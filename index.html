@@ -54,6 +54,11 @@
   .circles i{display:block;border-radius:50%;border:1.5px solid #6ab4ff;box-sizing:border-box}
   .hue .deco{background:var(--hues,linear-gradient(90deg,red,yellow,lime,cyan,blue,magenta,red))}
   .bri .deco{background:linear-gradient(90deg,#000,#fff);box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+  .zero{position:absolute;left:calc(50% - 1px);top:1px;bottom:1px;width:2px;background:#fd8;border-radius:1px;pointer-events:none;z-index:1}   /* Rotation の0の目印 */
+  .z0{padding:3px 9px;font-size:12px;margin-left:2px}
+  /* Stop：赤い縁取り。音が入っている間は強調 */
+  #bStop{border-color:rgba(255,110,110,.55);color:#ffb0b0}
+  #bStop.live{background:rgba(255,80,80,.28);border-color:rgba(255,110,110,.95);color:#fff}
   .bow .deco{background:#9b8cf0;clip-path:polygon(0 0,50% 50%,100% 0,100% 100%,50% 50%,0 100%)}
   .trk input{position:relative;width:100%;height:24px;margin:0;background:transparent;-webkit-appearance:none;appearance:none}
   .trk input::-webkit-slider-runnable-track{background:transparent;height:24px}
@@ -101,7 +106,7 @@
       <label class="sl" data-p="hue"><span>Hue</span><div class="trk hue"><input type="range" min="-180" max="180" step="1"></div></label>
       <label class="sl" data-p="bri"><span>Brightness</span><div class="trk bri"><input type="range" min="0.2" max="2.5" step="0.05"></div></label>
       <label class="sl" data-p="size"><span>Size</span><div class="trk circles"><input type="range" min="0.3" max="2.5" step="0.05"></div></label>
-      <label class="sl" data-p="rot"><span>Rotation</span><div class="trk bow"><input type="range" min="-180" max="180" step="1"></div></label>
+      <label class="sl" data-p="rot"><span>Rotation</span><div class="trk bow"><i class="zero"></i><input type="range" min="-180" max="180" step="1"></div><button id="bRot0" class="z0" title="Rotation 0">0</button></label>
       <div class="sl seg" id="styleRow"><span>Style</span><div class="segb"><button data-v="0">Words</button><button data-v="1">Sounds</button><button data-v="2">Translate</button></div></div>
     </div>
   </div>
@@ -112,7 +117,7 @@
         <select id="dev" style="display:none"></select>
         <button id="bDemo">Demo</button>
         <label class="file">File<input id="file" type="file" accept="audio/*"></label>
-        <button id="bStop">Stop</button>
+        <button id="bStop">■ Stop</button>
       </div>
     </div>
     <div class="sec"><span class="cap">VIEW</span>
@@ -164,7 +169,7 @@ function stopSrc(){
   if(src){try{src.disconnect()}catch(e){} if(src.mediaStream)src.mediaStream.getTracks().forEach(t=>t.stop())}
   demoNodes.forEach(n=>{try{n.stop&&n.stop();n.disconnect()}catch(e){}});demoNodes=[];
   if(mediaEl){mediaEl.pause();mediaEl=null}
-  src=null;['bMic','bDemo'].forEach(i=>$(i).classList.remove('on'));
+  src=null;['bMic','bDemo'].forEach(i=>$(i).classList.remove('on'));$('bStop').classList.remove('live');
 }
 async function startMic(deviceId){
   ensureCtx();stopSrc();
@@ -198,7 +203,7 @@ $('file').onchange=e=>{
 };
 $('bFull').onclick=()=>{const d=document.documentElement;(d.requestFullscreen||d.webkitRequestFullscreen||(()=>{})).call(d)};
 {const d=document.documentElement;if(!(d.requestFullscreen||d.webkitRequestFullscreen))$('bFull').style.display='none'}  // iPhone の Safari は全画面に非対応
-function hideMsg(){$('msg').style.display='none'}
+function hideMsg(){$('msg').style.display='none';$('bStop').classList.add('live')}   // 音が入ったら Stop を強調
 
 // UIは操作がないと消える。画面タップで再表示
 let uiT;function pokeUI(){$('ui').classList.remove('hide');clearTimeout(uiT);uiT=setTimeout(()=>{if(src&&$('adj').hidden)$('ui').classList.add('hide')},4000)}
@@ -242,7 +247,8 @@ function upd(){
 // 調整の小窓：Adjust で開閉。開いている間は操作パネルを隠さない
 function showAdj(v){$('adj').hidden=!v;$('bAdj').classList.toggle('open',v);pokeUI()}
 $('bAdj').onclick=()=>showAdj($('adj').hidden);$('bClose').onclick=()=>showAdj(false);
-document.querySelectorAll('#adj [data-p]').forEach(d=>d.querySelector('input').addEventListener('input',e=>{const t=target();if(!t)return;cfg[t][d.dataset.p]=+e.target.value;setP(e.target);save()}));
+document.querySelectorAll('#adj [data-p]').forEach(d=>d.querySelector('input').addEventListener('input',e=>{const t=target();if(!t)return;let v=+e.target.value;if(d.dataset.p==='rot'&&Math.abs(v)<=10){v=0;e.target.value=0}   // Rotation は0の近くで吸い付く
+  cfg[t][d.dataset.p]=v;setP(e.target);save()}));
 // 形の部品を作る（彗星と円は7個、いちばん大きいものが高さ12px）
 document.querySelectorAll('.trk').forEach(t=>{const d=document.createElement('div');d.className='deco';
   if(t.classList.contains('meter')){const l=document.createElement('div');l.className='lv';d.appendChild(l)}
@@ -250,6 +256,8 @@ document.querySelectorAll('.trk').forEach(t=>{const d=document.createElement('di
     if(t.classList.contains('comet'))e.style.opacity=(0.15+0.85*i/6).toFixed(2);d.appendChild(e)}
   t.prepend(d)});
 // 今の値を示す：外側を暗く。comet・circles・bri は左から値まで、bow は中央(0)から値まで。hue・meter は暗くしない
+// 「0」ボタン：Rotation を一度で0に（その角度で止まる）
+$('bRot0').onclick=e=>{e.preventDefault();const t=target();if(!t)return;cfg[t].rot=0;const i=document.querySelector('#adj [data-p=rot] input');i.value=0;setP(i);save()};
 function setP(i){const t=i.parentNode,p=(i.value-i.min)/(i.max-i.min)*100;let lo=0,hi=100;
   if(t.classList.contains('comet')||t.classList.contains('circles')||t.classList.contains('bri'))hi=p;
   else if(t.classList.contains('bow')){lo=Math.min(50,p);hi=Math.max(50,p)}
