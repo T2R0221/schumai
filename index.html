@@ -30,7 +30,7 @@
 </style>
 </head>
 <body>
-<canvas id="cv-flow"></canvas><canvas id="cv-ring" class="fg"></canvas><canvas id="cv-bars" class="fg"></canvas><canvas id="cv-orbit" class="fg"></canvas>
+<canvas id="cv-flow"></canvas><canvas id="cv-ring" class="fg"></canvas><canvas id="cv-bars" class="fg"></canvas><canvas id="cv-orbit" class="fg"></canvas><canvas id="cv-wave" class="fg"></canvas>
 <div id="msg"><b>Schumann Visualizer</b><br>下の「マイク／入力」で開始<br><small>入力がなくても「デモ音」で動作確認できます</small></div>
 <div id="ui">
   <div class="row">
@@ -53,20 +53,24 @@
     <div class="grp" data-p="trail">残像<input type="range" min="0" max="0.97" step="0.01"></div>
     <div class="grp" data-p="hue">色<input type="range" min="-180" max="180" step="1"></div>
     <div class="grp" data-p="size">大きさ<input type="range" min="0.3" max="2.5" step="0.05"></div>
+    <div class="grp" data-p="bri">輝度<input type="range" min="0.2" max="2.5" step="0.05"></div>
     <div class="grp" data-p="rot">回転<input type="range" min="-180" max="180" step="1"></div>
     <button id="bReset">初期値</button>
   </div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MODES=[['ring','リング'],['bars','スペクトル'],['orbit','位相'],['flow','流れ']];
+const MODES=[['ring','リング'],['bars','スペクトル'],['orbit','位相'],['flow','流れ'],['wave','オシロ']];
 const NAME=Object.fromEntries(MODES);
 // 見せ方ごとの調整値。回転は1秒あたりの角度（0で止まる、マイナスで逆回り）
-const DEF={gain:1.5,trail:0.82,hue:0,size:1,rot:0,x:0.5,y:0.5};   // x,y＝中心の位置（画面に対する割合）
+const DEF={gain:1.5,trail:0.82,hue:0,size:1,rot:0,bri:1,x:0.5,y:0.5};   // x,y＝中心の位置（画面に対する割合）
 const HIDE={flow:['trail','rot']};   // 流れ（背景）には残像・回転なし。大きさ＝表示する周波数の範囲
-let cfg={};MODES.forEach(([k])=>cfg[k]={...DEF});
+const DEFM={wave:{trail:0}};   // オシロは流れる線なので残像なしが基本
+const def=k=>({...DEF,...(DEFM[k]||{})});
+let cfg={};MODES.forEach(([k])=>cfg[k]=def(k));
 try{const sv=JSON.parse(localStorage.getItem('sv-cfg')||'null');if(sv)for(const k in cfg)Object.assign(cfg[k],sv[k]||{})}catch(e){}
-function save(){try{localStorage.setItem('sv-cfg',JSON.stringify(cfg))}catch(e){}}
+function applyBri(){for(const k in cfg){const c=document.getElementById('cv-'+k);if(c)c.style.filter=cfg[k].bri===1?'':`brightness(${cfg[k].bri})`}}
+function save(){applyBri();try{localStorage.setItem('sv-cfg',JSON.stringify(cfg))}catch(e){}}
 let svT;function saveSoon(){clearTimeout(svT);svT=setTimeout(save,500)}
 
 const C={},X={};MODES.forEach(([k])=>{C[k]=$('cv-'+k);X[k]=C[k].getContext('2d')});
@@ -143,7 +147,7 @@ $('bCenter').onclick=()=>{setFollow(false);const t=target();if(t){cfg[t].x=cfg[t
 let order=['ring'];
 const target=()=>order[order.length-1];
 MODES.forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l;b.dataset.k=k;
-  b.onclick=()=>{if(order.includes(k)){order=order.filter(m=>m!==k)}else{order.push(k)}X[k].clearRect(0,0,W,H);upd()};$('modes').appendChild(b)});
+  b.onclick=()=>{if(order.includes(k)){order=order.filter(m=>m!==k)}else{order.push(k)}X[k].clearRect(0,0,W,H);if(k==='wave')waveHist.length=0;upd()};$('modes').appendChild(b)});
 function upd(){
   [...$('modes').children].forEach(b=>{b.classList.toggle('on',order.includes(b.dataset.k));b.classList.toggle('tgt',b.dataset.k===target())});
   C.flow.style.opacity=order.length>1?0.5:1;   // 重ねるときは「流れ」を背景として暗めに
@@ -152,10 +156,11 @@ function upd(){
   document.querySelectorAll('#tune [data-p]').forEach(d=>{const p=d.dataset.p;d.style.display=(HIDE[t]||[]).includes(p)?'none':'';d.querySelector('input').value=cfg[t][p]});
 }
 document.querySelectorAll('#tune [data-p]').forEach(d=>d.querySelector('input').addEventListener('input',e=>{const t=target();if(!t)return;cfg[t][d.dataset.p]=+e.target.value;save()}));
-$('bReset').onclick=()=>{const t=target();if(!t)return;cfg[t]={...DEF};if(t in ang)ang[t]=0;save();upd()};
-upd();
+$('bReset').onclick=()=>{const t=target();if(!t)return;cfg[t]=def(t);if(t in ang)ang[t]=0;save();upd()};
+upd();applyBri();
 
-let hue=200,lvlRaw=0,last=performance.now();const ang={ring:0,bars:0,orbit:0};
+let hue=200,lvlRaw=0,last=performance.now();const ang={ring:0,bars:0,orbit:0,wave:0};
+const waveHist=[];   // オシロ：1コマごとに波形の点を数個ずつためる（右から左へ流れる）
 function frame(now){
   requestAnimationFrame(frame);
   const dt=Math.min(0.1,(now-last)/1000);last=now;
@@ -167,7 +172,7 @@ function frame(now){
   let num=0,den=0;for(let i=2;i<fbuf.length/4;i++){num+=i*fbuf[i];den+=fbuf[i]}
   const cen=den?num/den:20;hue+=((180+Math.min(160,cen*1.2))-hue)*0.03;
   for(const k in P){P[k].x+=(cfg[k].x*W-P[k].x)*0.12;P[k].y+=(cfg[k].y*H-P[k].y)*0.12}
-  for(const k of ['ring','bars','orbit']){
+  for(const k of ['ring','bars','orbit','wave']){
     const g=X[k],s=cfg[k];
     g.setTransform(1,0,0,1,0,0);
     g.globalCompositeOperation='destination-out';g.fillStyle=`rgba(0,0,0,${1-s.trail})`;g.fillRect(0,0,W,H);  // 残像：透明に向けて薄める
@@ -199,6 +204,18 @@ const DRAW={
       g.fillRect(-(i+1)*bw,-hh,bw*0.8,hh*2);g.fillRect(i*bw,-hh,bw*0.8,hh*2);
     }
   },
+  wave(g,s,lvl,h){
+    // 流れと同じ速さで右から左へ流れる波形（オシロ風）。中心・回転・大きさはリングと同じ扱い
+    const PER=3,step=3*DPR/PER,span=W*s.size,n=Math.ceil(span/step)+PER,A=Math.min(W,H)*0.3*s.size,seg=Math.min(tbuf.length,800);
+    for(let j=0;j<PER;j++)waveHist.push(tbuf[tbuf.length-seg+Math.floor(j*seg/PER)]);
+    if(waveHist.length>n)waveHist.splice(0,waveHist.length-n);
+    const L=waveHist.length,x0=span/2-L*step;
+    for(let pass=0;pass<2;pass++){
+      g.beginPath();
+      for(let i=0;i<L;i++){const x=x0+i*step,y=-waveHist[i]*s.gain*A;i?g.lineTo(x,y):g.moveTo(x,y)}
+      g.strokeStyle=`hsla(${h+pass*40},90%,${55+lvl*25}%,${pass?0.2:0.9})`;g.lineWidth=(pass?5:1.3)*DPR;g.stroke();
+    }
+  },
   orbit(g,s,lvl,h){
     // 信号と少し遅らせた信号をX/Yに（ドローンだと渦や花の形になる）
     const R=Math.min(W,H)*0.28*1.6*s.size,d=Math.floor(ac?ac.sampleRate/440:100),N=Math.min(2048,tbuf.length-d);
@@ -217,11 +234,11 @@ function drawFlow(bg,s,h){
   }
 }
 requestAnimationFrame(frame);
-// キーボード（Mac）：1〜4 見せ方を重ねる（押すたびオン／オフ）／C 中心の追従・固定／R 中央に戻す／F 全画面／D デモ音／M 入力／H 操作パネル／↑↓ 感度（対象の見せ方）
+// キーボード（Mac）：1〜5 見せ方を重ねる（押すたびオン／オフ）／C 中心の追従・固定／R 中央に戻す／F 全画面／D デモ音／M 入力／H 操作パネル／↑↓ 感度（対象の見せ方）
 addEventListener('keydown',e=>{
   if(e.target.tagName==='SELECT')return;
   const k=e.key.toLowerCase();
-  if('1234'.includes(k)&&k.length===1){$('modes').children[+k-1].click()}
+  if('12345'.includes(k)&&k.length===1){$('modes').children[+k-1].click()}
   else if(k==='f')$('bFull').click();
   else if(k==='c')$('bFollow').click();
   else if(k==='r')$('bCenter').click();
