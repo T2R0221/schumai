@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Schumann Visualizer</title>
-<meta name="apple-mobile-web-app-title" content="Schumann">
+<title>Schumai</title>
+<meta name="apple-mobile-web-app-title" content="Schumai">
 <meta name="theme-color" content="#000000">
 <meta name="description" content="Live visuals for a 7.83 Hz drone instrument">
-<meta property="og:title" content="Schumann Visualizer">
+<meta property="og:title" content="Schumai">
 <meta property="og:description" content="Live visuals for a 7.83 Hz drone instrument">
 <meta property="og:image" content="https://t2r0221.github.io/schumann-visualizer/banner.png">
 <meta property="og:url" content="https://t2r0221.github.io/schumann-visualizer/">
@@ -88,7 +88,7 @@
 </head>
 <body>
 <canvas id="cv-flow"></canvas><canvas id="cv-ring" class="fg"></canvas><canvas id="cv-bars" class="fg"></canvas><canvas id="cv-orbit" class="fg"></canvas><canvas id="cv-wave" class="fg"></canvas>
-<div id="msg"><b>Schumann Visualizer</b><br>Tap <b style="font-size:inherit">Input</b> to start<br><small>No source? Try <b style="font-size:inherit">Demo</b></small><div class="cr">© 2026 Studio T2R0</div></div>
+<div id="msg"><b>Schumai</b><br>Tap <b style="font-size:inherit">Input</b> to start<br><small>No source? Try <b style="font-size:inherit">Demo</b></small><div class="cr">© 2026 Studio T2R0</div></div>
 <div id="ui">
   <div id="adj" hidden>
     <div class="head"><span id="tName"></span><button id="bReset">Reset</button><button id="bClose">Done</button></div>
@@ -368,7 +368,7 @@ function startAttract(){
   if(att||src)return;att=true;attStep=-1;attT0=performance.now();
   attSnap={cfg:JSON.stringify(cfg),order:[...order]};
   const m=$('msg');m.style.display='';m.classList.add('top');
-  m.innerHTML='<b>Schumann Visualizer</b><br>Tap <b style="font-size:inherit">Input</b> to start · <b style="font-size:inherit">Demo</b> plays sound<br><span id="cap"></span><div class="cr">© 2026 Studio T2R0</div>';
+  m.innerHTML='<b>Schumai</b><br>Tap <b style="font-size:inherit">Input</b> to start · <b style="font-size:inherit">Demo</b> plays sound<br><span id="cap"></span><div class="cr">© 2026 Studio T2R0</div>';
 }
 function stopAttract(){
   if(!att)return;att=false;

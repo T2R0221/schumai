@@ -1,6 +1,6 @@
-# Schumann Visualizer
+# Schumai
 
-![Schumann Visualizer](banner.png)
+![Schumai](banner.png)
 
 音に反応するビジュアライザ（ブラウザで動作、Web Audio API）。
 DIYアンビエント楽器（シューマン共振ドローン）の演奏表示用。
