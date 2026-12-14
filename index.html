@@ -10,57 +10,85 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="favicon.png">
 <style>
-  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:-apple-system,"Hiragino Sans",sans-serif;color:#ddd;-webkit-user-select:none;user-select:none}
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:-apple-system,"Helvetica Neue",sans-serif;color:#ddd;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
   canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
-  #ui{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:10px;align-items:center;
-      background:linear-gradient(transparent,rgba(0,0,0,.75) 40%);transition:opacity .6s}
-  #ui{flex-direction:column;align-items:stretch}
-  #ui.hide{opacity:0;pointer-events:none}
-  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
   canvas.fg{mix-blend-mode:screen}
-  #modes button.tgt{box-shadow:0 0 0 2px rgba(255,220,120,.8)}
-  #tName{color:#fd8;font-size:14px;white-space:nowrap}
-  button,select,label.file{background:rgba(255,255,255,.08);color:#eee;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:9px 14px;font-size:15px;white-space:nowrap}
+  #ui{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+      padding-left:calc(12px + env(safe-area-inset-left));padding-right:calc(12px + env(safe-area-inset-right));
+      display:flex;flex-direction:column;gap:8px;background:linear-gradient(transparent,rgba(0,0,0,.8) 30%);transition:opacity .6s}
+  #ui.hide{opacity:0;pointer-events:none}
+  .bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:flex-end}
+  .sec{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .cap{font-size:10px;letter-spacing:.12em;color:#889}
+  .btns{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  button,select,label.file{background:rgba(255,255,255,.08);color:#eee;border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:8px 12px;font-size:14px;white-space:nowrap;font-family:inherit}
   button.on{background:rgba(120,200,255,.25);border-color:rgba(120,200,255,.6)}
-  input[type=range]{width:120px;accent-color:#7cf}
-  .grp{display:flex;gap:6px;align-items:center;white-space:nowrap}
-  #msg{position:fixed;top:40%;left:0;right:0;text-align:center;font-size:17px;line-height:1.8;padding:0 24px}
+  #modes button.tgt{box-shadow:0 0 0 2px rgba(255,210,110,.9)}
+  #bAdj.open{background:rgba(255,210,110,.25);border-color:rgba(255,210,110,.7)}
+  select{max-width:160px}
+  /* 見せ方の調整：小窓 */
+  #adj{align-self:center;width:min(560px,100%);box-sizing:border-box;background:rgba(18,18,24,.88);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:10px 14px 12px}
+  #adj[hidden]{display:none}
+  .head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  #tName{flex:1;font-size:14px;color:#aab;white-space:nowrap}#tName b{color:#fd8;font-weight:600}
+  .sliders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px}
+  .sl{display:flex;align-items:center;gap:8px;font-size:13px;white-space:nowrap}
+  .sl span{width:78px;color:#ccd}
+  .sl input{flex:1;min-width:0;accent-color:#7cf}
+  #msg{position:fixed;top:35%;left:0;right:0;text-align:center;font-size:16px;line-height:1.8;padding:0 24px}
   #msg b{font-size:24px;font-weight:600;letter-spacing:.05em}
   input[type=file]{display:none}
+  /* iPhone など狭い画面 */
+  @media (max-width:600px),(max-height:500px){
+    #ui{gap:6px;padding-top:6px}
+    .bar{gap:6px 12px}
+    button,select,label.file{padding:6px 9px;font-size:13px;border-radius:8px}
+    .btns{gap:5px}
+    .sl span{width:70px;font-size:12px}
+    #adj{padding:8px 10px 10px}
+  }
+  @media (max-width:420px){.sliders{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <canvas id="cv-flow"></canvas><canvas id="cv-ring" class="fg"></canvas><canvas id="cv-bars" class="fg"></canvas><canvas id="cv-orbit" class="fg"></canvas><canvas id="cv-wave" class="fg"></canvas>
-<div id="msg"><b>Schumann Visualizer</b><br>下の「マイク／入力」で開始<br><small>入力がなくても「デモ音」で動作確認できます</small></div>
+<div id="msg"><b>Schumann Visualizer</b><br>Tap <b style="font-size:inherit">Input</b> to start<br><small>No source? Try <b style="font-size:inherit">Demo</b></small></div>
 <div id="ui">
-  <div class="row">
-    <div class="grp">
-      <button id="bMic">マイク／入力</button>
-      <select id="dev" style="display:none"></select>
-      <button id="bDemo">デモ音</button>
-      <label class="file">音声ファイル<input id="file" type="file" accept="audio/*"></label>
-    </div>
-    <div class="grp" id="modes"></div>
-    <div class="grp">
-      <button id="bFollow" class="on">中心を追従</button>
-      <button id="bCenter">中央に戻す</button>
-      <button id="bFull">全画面</button>
+  <div id="adj" hidden>
+    <div class="head"><span id="tName"></span><button id="bReset">Reset</button><button id="bClose">Done</button></div>
+    <div class="sliders">
+      <label class="sl" data-p="gain"><span>Sensitivity</span><input type="range" min="0.2" max="8" step="0.1"></label>
+      <label class="sl" data-p="trail"><span>Trail</span><input type="range" min="0" max="0.97" step="0.01"></label>
+      <label class="sl" data-p="hue"><span>Hue</span><input type="range" min="-180" max="180" step="1"></label>
+      <label class="sl" data-p="size"><span>Size</span><input type="range" min="0.3" max="2.5" step="0.05"></label>
+      <label class="sl" data-p="bri"><span>Brightness</span><input type="range" min="0.2" max="2.5" step="0.05"></label>
+      <label class="sl" data-p="rot"><span>Rotation</span><input type="range" min="-180" max="180" step="1"></label>
     </div>
   </div>
-  <div class="row" id="tune">
-    <span id="tName"></span>
-    <div class="grp" data-p="gain">感度<input type="range" min="0.2" max="8" step="0.1"></div>
-    <div class="grp" data-p="trail">残像<input type="range" min="0" max="0.97" step="0.01"></div>
-    <div class="grp" data-p="hue">色<input type="range" min="-180" max="180" step="1"></div>
-    <div class="grp" data-p="size">大きさ<input type="range" min="0.3" max="2.5" step="0.05"></div>
-    <div class="grp" data-p="bri">輝度<input type="range" min="0.2" max="2.5" step="0.05"></div>
-    <div class="grp" data-p="rot">回転<input type="range" min="-180" max="180" step="1"></div>
-    <button id="bReset">初期値</button>
+  <div class="bar">
+    <div class="sec"><span class="cap">INPUT</span>
+      <div class="btns">
+        <button id="bMic">Input</button>
+        <select id="dev" style="display:none"></select>
+        <button id="bDemo">Demo</button>
+        <label class="file">File<input id="file" type="file" accept="audio/*"></label>
+      </div>
+    </div>
+    <div class="sec"><span class="cap">VIEW</span>
+      <div class="btns"><span class="btns" id="modes"></span><button id="bAdj">Adjust</button></div>
+    </div>
+    <div class="sec"><span class="cap">POSITION</span>
+      <div class="btns">
+        <button id="bFollow" class="on">Follow</button>
+        <button id="bCenter">Center</button>
+        <button id="bFull">Full screen</button>
+      </div>
+    </div>
   </div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MODES=[['ring','リング'],['bars','スペクトル'],['orbit','位相'],['flow','流れ'],['wave','オシロ']];
+const MODES=[['ring','Ring'],['bars','Spectrum'],['orbit','Phase'],['flow','Flow'],['wave','Scope']];
 const NAME=Object.fromEntries(MODES);
 // 見せ方ごとの調整値。回転は1秒あたりの角度（0で止まる、マイナスで逆回り）
 const DEF={gain:1.5,trail:0.82,hue:0,size:1,rot:0,bri:1,x:0.5,y:0.5};   // x,y＝中心の位置（画面に対する割合）
@@ -99,10 +127,10 @@ async function startMic(deviceId){
       echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
     src=ac.createMediaStreamSource(s);src.connect(an);$('bMic').classList.add('on');hideMsg();
     const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');
-    const sel=$('dev');sel.innerHTML='';devs.forEach((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||('入力'+(i+1));sel.appendChild(o)});
+    const sel=$('dev');sel.innerHTML='';devs.forEach((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||('Input '+(i+1));sel.appendChild(o)});
     const cur=s.getAudioTracks()[0].getSettings().deviceId;if(cur)sel.value=cur;sel.style.display=devs.length>1?'':'none';
   }catch(e){
-    $('msg').style.display='';$('msg').innerHTML='<b>入力を開けませんでした</b><br>このページの表示環境ではマイクが使えない可能性があります。<br>Safari で直接開いたページ（https）で試してください。<br><small>'+e.name+'</small>';
+    $('msg').style.display='';$('msg').innerHTML='<b>Could not open input</b><br>The microphone may not be available here.<br>Open this page directly in Safari (https).<br><small>'+e.name+'</small>';
   }
 }
 $('bMic').onclick=()=>startMic();
@@ -123,10 +151,11 @@ $('file').onchange=e=>{
   src=ac.createMediaElementSource(mediaEl);src.connect(an);src.connect(ac.destination);mediaEl.play();hideMsg();
 };
 $('bFull').onclick=()=>{const d=document.documentElement;(d.requestFullscreen||d.webkitRequestFullscreen||(()=>{})).call(d)};
+{const d=document.documentElement;if(!(d.requestFullscreen||d.webkitRequestFullscreen))$('bFull').style.display='none'}  // iPhone の Safari は全画面に非対応
 function hideMsg(){$('msg').style.display='none'}
 
 // UIは操作がないと消える。画面タップで再表示
-let uiT;function pokeUI(){$('ui').classList.remove('hide');clearTimeout(uiT);uiT=setTimeout(()=>{if(src)$('ui').classList.add('hide')},4000)}
+let uiT;function pokeUI(){$('ui').classList.remove('hide');clearTimeout(uiT);uiT=setTimeout(()=>{if(src&&$('adj').hidden)$('ui').classList.add('hide')},4000)}
 addEventListener('pointerdown',pokeUI);addEventListener('pointermove',pokeUI);pokeUI();
 
 // 中心：追従オン＝対象の見せ方が指／マウスについていく。オフ＝その場で止まる。「中央に戻す」で対象を画面中央へ（追従はオフ）
@@ -139,7 +168,7 @@ function aim(e){
   const t=target();if(!t||t==='flow')return;cfg[t].x=e.clientX/innerWidth;cfg[t].y=e.clientY/innerHeight;saveSoon()}
 addEventListener('pointerup',()=>drag=false);addEventListener('pointercancel',()=>drag=false);
 addEventListener('pointermove',aim);addEventListener('pointerdown',aim);
-function setFollow(v){follow=v;$('bFollow').classList.toggle('on',v);$('bFollow').textContent=v?'中心を追従':'中心を固定中'}
+function setFollow(v){follow=v;$('bFollow').classList.toggle('on',v);$('bFollow').textContent=v?'Follow':'Locked'}
 $('bFollow').onclick=()=>setFollow(!follow);
 $('bCenter').onclick=()=>{setFollow(false);const t=target();if(t){cfg[t].x=cfg[t].y=0.5;save()}};
 
@@ -156,11 +185,14 @@ MODES.forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l
 function upd(){
   [...$('modes').children].forEach(b=>{b.classList.toggle('on',order.includes(b.dataset.k));b.classList.toggle('tgt',b.dataset.k===target())});
   C.flow.style.opacity=order.length>1?0.5:1;   // 重ねるときは「流れ」を背景として暗めに
-  const t=target();$('tune').style.display=t?'':'none';if(!t)return;
-  $('tName').textContent=NAME[t]+'の調整';
-  document.querySelectorAll('#tune [data-p]').forEach(d=>{const p=d.dataset.p;d.style.display=(HIDE[t]||[]).includes(p)?'none':'';d.querySelector('input').value=cfg[t][p]});
+  const t=target();$('bAdj').disabled=!t;if(!t){showAdj(false);return}
+  $('tName').innerHTML='Adjusting: <b>'+NAME[t]+'</b>';
+  document.querySelectorAll('#adj [data-p]').forEach(d=>{const p=d.dataset.p;d.style.display=(HIDE[t]||[]).includes(p)?'none':'';d.querySelector('input').value=cfg[t][p]});
 }
-document.querySelectorAll('#tune [data-p]').forEach(d=>d.querySelector('input').addEventListener('input',e=>{const t=target();if(!t)return;cfg[t][d.dataset.p]=+e.target.value;save()}));
+// 調整の小窓：Adjust で開閉。開いている間は操作パネルを隠さない
+function showAdj(v){$('adj').hidden=!v;$('bAdj').classList.toggle('open',v);pokeUI()}
+$('bAdj').onclick=()=>showAdj($('adj').hidden);$('bClose').onclick=()=>showAdj(false);
+document.querySelectorAll('#adj [data-p]').forEach(d=>d.querySelector('input').addEventListener('input',e=>{const t=target();if(!t)return;cfg[t][d.dataset.p]=+e.target.value;save()}));
 $('bReset').onclick=()=>{const t=target();if(!t)return;cfg[t]=def(t);if(t in ang)ang[t]=0;save();upd()};
 upd();applyBri();
 
@@ -239,7 +271,7 @@ function drawFlow(bg,s,h){
   }
 }
 requestAnimationFrame(frame);
-// キーボード（Mac）：1〜5 見せ方（オン＋対象／対象に切り替え／対象ならオフ）／C 中心の追従・固定／R 中央に戻す／F 全画面／D デモ音／M 入力／H 操作パネル／↑↓ 感度（対象の見せ方）
+// キーボード（Mac）：1〜5 見せ方（オン＋対象／対象に切り替え／対象ならオフ）／C 中心の追従・固定／R 中央に戻す／F 全画面／D デモ音／M 入力／A 調整の小窓／Esc 閉じる／H 操作パネル／↑↓ 感度（対象の見せ方）
 addEventListener('keydown',e=>{
   if(e.target.tagName==='SELECT')return;
   const k=e.key.toLowerCase();
@@ -249,6 +281,8 @@ addEventListener('keydown',e=>{
   else if(k==='r')$('bCenter').click();
   else if(k==='d')$('bDemo').click();
   else if(k==='m')$('bMic').click();
+  else if(k==='a'){if(!$('bAdj').disabled)$('bAdj').click()}
+  else if(k==='escape')showAdj(false);
   else if(k==='h'){clearTimeout(uiT);$('ui').classList.toggle('hide')}
   else if(k==='arrowup'||k==='arrowdown'){const t=target();if(!t)return;e.preventDefault();
     cfg[t].gain=Math.max(0.2,Math.min(8,+(cfg[t].gain+(k==='arrowup'?0.2:-0.2)).toFixed(1)));save();upd()}
