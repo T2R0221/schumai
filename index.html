@@ -281,35 +281,57 @@ function frame(now){
 }
 // ── Text：音から連想する言葉を、10言語からランダムに表示 ──
 // 並び：日本語, 中国語, ロシア語, タイ語, 韓国語, ドイツ語, 英語, イタリア語, フランス語, スペイン語
+// 日本語の「漢字|ひらがな」は、どちらかをランダムに出す。季節・色・地名・動物・感情は、音の感じに合う分類に入れてある
 const WORDS={
-  low:[['大地','大地','Земля','แผ่นดิน','대지','Erde','Earth','Terra','Terre','Tierra'],['海','海洋','Океан','มหาสมุทร','바다','Ozean','Ocean','Oceano','Océan','Océano'],['深淵','深渊','Бездна','ห้วงลึก','심연','Tiefe','Abyss','Abisso','Abîme','Abismo'],['山','山','Гора','ภูเขา','산','Berg','Mountain','Montagna','Montagne','Montaña'],['夜','夜','Ночь','กลางคืน','밤','Nacht','Night','Notte','Nuit','Noche']],
-  high:[['光','光','Свет','แสง','빛','Licht','Light','Luce','Lumière','Luz'],['星','星星','Звезда','ดาว','별','Stern','Star','Stella','Étoile','Estrella'],['空','天空','Небо','ท้องฟ้า','하늘','Himmel','Sky','Cielo','Ciel','Cielo'],['水晶','水晶','Кристалл','คริสตัล','수정','Kristall','Crystal','Cristallo','Cristal','Cristal'],['鳥','鸟','Птица','นก','새','Vogel','Bird','Uccello','Oiseau','Pájaro']],
-  loud:[['雷','雷','Гром','ฟ้าร้อง','천둥','Donner','Thunder','Tuono','Tonnerre','Trueno'],['嵐','风暴','Буря','พายุ','폭풍','Sturm','Storm','Tempesta','Tempête','Tormenta'],['炎','火焰','Огонь','ไฟ','불꽃','Feuer','Fire','Fuoco','Feu','Fuego'],['閃光','闪光','Вспышка','แสงวาบ','섬광','Blitz','Flash','Lampo','Éclair','Destello']],
-  quiet:[['静寂','寂静','Тишина','ความเงียบ','고요','Stille','Silence','Silenzio','Silence','Silencio'],['息','呼吸','Дыхание','ลมหายใจ','숨결','Atem','Breath','Respiro','Souffle','Aliento'],['夢','梦','Сон','ความฝัน','꿈','Traum','Dream','Sogno','Rêve','Sueño'],['雪','雪','Снег','หิมะ','눈','Schnee','Snow','Neve','Neige','Nieve'],['月','月亮','Луна','พระจันทร์','달','Mond','Moon','Luna','Lune','Luna']],
-  drone:[['共鳴','共鸣','Резонанс','การสั่นพ้อง','공명','Resonanz','Resonance','Risonanza','Résonance','Resonancia'],['永遠','永恒','Вечность','นิรันดร์','영원','Ewigkeit','Eternity','Eternità','Éternité','Eternidad'],['宇宙','宇宙','Вселенная','จักรวาล','우주','Universum','Universe','Universo','Univers','Universo'],['波','波浪','Волна','คลื่น','파동','Welle','Wave','Onda','Onde','Onda'],['風','风','Ветер','ลม','바람','Wind','Wind','Vento','Vent','Viento']],
-  rhythm:[['鼓動','心跳','Сердцебиение','หัวใจเต้น','고동','Herzschlag','Heartbeat','Battito','Battement','Latido'],['雨','雨','Дождь','ฝน','비','Regen','Rain','Pioggia','Pluie','Lluvia'],['踊り','舞蹈','Танец','การเต้นรำ','춤','Tanz','Dance','Danza','Danse','Danza'],['川','河流','Река','แม่น้ำ','강','Fluss','River','Fiume','Rivière','Río']]};
+  low:[ // 低い音
+    ['大地|だいち','大地','Земля','แผ่นดิน','대지','Erde','Earth','Terra','Terre','Tierra'],['海|うみ','海洋','Океан','มหาสมุทร','바다','Ozean','Ocean','Oceano','Océan','Océano'],['深淵|しんえん','深渊','Бездна','ห้วงลึก','심연','Tiefe','Abyss','Abisso','Abîme','Abismo'],['山|やま','山','Гора','ภูเขา','산','Berg','Mountain','Montagna','Montagne','Montaña'],['夜|よる','夜','Ночь','กลางคืน','밤','Nacht','Night','Notte','Nuit','Noche'],
+    ['秋|あき','秋天','Осень','ฤดูใบไม้ร่วง','가을','Herbst','Autumn','Autunno','Automne','Otoño'],['黒|くろ','黑色','Чёрный','สีดำ','검정','Schwarz','Black','Nero','Noir','Negro'],['富士山|ふじさん','富士山','Фудзи','ภูเขาไฟฟูจิ','후지산','Fuji','Mount Fuji','Monte Fuji','Mont Fuji','Monte Fuji'],['クジラ|くじら','鲸鱼','Кит','วาฬ','고래','Wal','Whale','Balena','Baleine','Ballena'],['悲しみ|かなしみ','悲伤','Печаль','ความเศร้า','슬픔','Trauer','Sorrow','Tristezza','Tristesse','Tristeza']],
+  high:[ // 高い音
+    ['光|ひかり','光','Свет','แสง','빛','Licht','Light','Luce','Lumière','Luz'],['星|ほし','星星','Звезда','ดาว','별','Stern','Star','Stella','Étoile','Estrella'],['空|そら','天空','Небо','ท้องฟ้า','하늘','Himmel','Sky','Cielo','Ciel','Cielo'],['水晶|すいしょう','水晶','Кристалл','คริสตัล','수정','Kristall','Crystal','Cristallo','Cristal','Cristal'],['鳥|とり','鸟','Птица','นก','새','Vogel','Bird','Uccello','Oiseau','Pájaro'],
+    ['春|はる','春天','Весна','ฤดูใบไม้ผลิ','봄','Frühling','Spring','Primavera','Printemps','Primavera'],['金色|きんいろ','金色','Золотой','สีทอง','금빛','Gold','Gold','Oro','Or','Oro'],['ヒマラヤ','喜马拉雅','Гималаи','หิมาลัย','히말라야','Himalaya','Himalaya','Himalaya','Himalaya','Himalaya'],['蝶|ちょう','蝴蝶','Бабочка','ผีเสื้อ','나비','Schmetterling','Butterfly','Farfalla','Papillon','Mariposa'],['喜び|よろこび','喜悦','Радость','ความสุข','기쁨','Freude','Joy','Gioia','Joie','Alegría'],['希望|きぼう','希望','Надежда','ความหวัง','희망','Hoffnung','Hope','Speranza','Espoir','Esperanza']],
+  loud:[ // 大きい音
+    ['雷|かみなり','雷','Гром','ฟ้าร้อง','천둥','Donner','Thunder','Tuono','Tonnerre','Trueno'],['嵐|あらし','风暴','Буря','พายุ','폭풍','Sturm','Storm','Tempesta','Tempête','Tormenta'],['炎|ほのお','火焰','Огонь','ไฟ','불꽃','Feuer','Fire','Fuoco','Feu','Fuego'],['閃光|せんこう','闪光','Вспышка','แสงวาบ','섬광','Blitz','Flash','Lampo','Éclair','Destello'],
+    ['夏|なつ','夏天','Лето','ฤดูร้อน','여름','Sommer','Summer','Estate','Été','Verano'],['赤|あか','红色','Красный','สีแดง','빨강','Rot','Red','Rosso','Rouge','Rojo'],['龍|りゅう','龙','Дракон','มังกร','용','Drache','Dragon','Drago','Dragon','Dragón'],['狼|おおかみ','狼','Волк','หมาป่า','늑대','Wolf','Wolf','Lupo','Loup','Lobo'],['怒り|いかり','愤怒','Гнев','ความโกรธ','분노','Zorn','Rage','Rabbia','Colère','Ira'],['驚き|おどろき','惊奇','Удивление','ความประหลาดใจ','놀람','Staunen','Wonder','Meraviglia','Émerveillement','Asombro']],
+  quiet:[ // 静かな音
+    ['静寂|せいじゃく','寂静','Тишина','ความเงียบ','고요','Stille','Silence','Silenzio','Silence','Silencio'],['息|いき','呼吸','Дыхание','ลมหายใจ','숨결','Atem','Breath','Respiro','Souffle','Aliento'],['夢|ゆめ','梦','Сон','ความฝัน','꿈','Traum','Dream','Sogno','Rêve','Sueño'],['雪|ゆき','雪','Снег','หิมะ','눈','Schnee','Snow','Neve','Neige','Nieve'],['月|つき','月亮','Луна','พระจันทร์','달','Mond','Moon','Luna','Lune','Luna'],
+    ['冬|ふゆ','冬天','Зима','ฤดูหนาว','겨울','Winter','Winter','Inverno','Hiver','Invierno'],['白|しろ','白色','Белый','สีขาว','하양','Weiß','White','Bianco','Blanc','Blanco'],['京都|きょうと','京都','Киото','เกียวโต','교토','Kyoto','Kyoto','Kyoto','Kyoto','Kioto'],['北極|ほっきょく','北极','Северный полюс','ขั้วโลกเหนือ','북극','Nordpol','North Pole','Polo Nord','Pôle Nord','Polo Norte'],['サハラ','撒哈拉','Сахара','ซาฮารา','사하라','Sahara','Sahara','Sahara','Sahara','Sahara'],['フクロウ|ふくろう','猫头鹰','Сова','นกฮูก','부엉이','Eule','Owl','Gufo','Hibou','Búho'],['猫|ねこ','猫','Кошка','แมว','고양이','Katze','Cat','Gatto','Chat','Gato'],['安らぎ|やすらぎ','安宁','Покой','ความสงบ','평온','Ruhe','Peace','Pace','Paix','Paz']],
+  drone:[ // 持続音（ドローン）
+    ['共鳴|きょうめい','共鸣','Резонанс','การสั่นพ้อง','공명','Resonanz','Resonance','Risonanza','Résonance','Resonancia'],['永遠|えいえん','永恒','Вечность','นิรันดร์','영원','Ewigkeit','Eternity','Eternità','Éternité','Eternidad'],['宇宙|うちゅう','宇宙','Вселенная','จักรวาล','우주','Universum','Universe','Universo','Univers','Universo'],['波|なみ','波浪','Волна','คลื่น','파동','Welle','Wave','Onda','Onde','Onda'],['風|かぜ','风','Ветер','ลม','바람','Wind','Wind','Vento','Vent','Viento'],
+    ['青|あお','蓝色','Синий','สีน้ำเงิน','파랑','Blau','Blue','Blu','Bleu','Azul'],['ヴェネツィア','威尼斯','Венеция','เวนิส','베네치아','Venedig','Venice','Venezia','Venise','Venecia'],['愛|あい','爱','Любовь','ความรัก','사랑','Liebe','Love','Amore','Amour','Amor']],
+  rhythm:[ // リズムのある音
+    ['鼓動|こどう','心跳','Сердцебиение','หัวใจเต้น','고동','Herzschlag','Heartbeat','Battito','Battement','Latido'],['雨|あめ','雨','Дождь','ฝน','비','Regen','Rain','Pioggia','Pluie','Lluvia'],['踊り|おどり','舞蹈','Танец','การเต้นรำ','춤','Tanz','Dance','Danza','Danse','Danza'],['川|かわ','河流','Река','แม่น้ำ','강','Fluss','River','Fiume','Rivière','Río'],
+    ['緑|みどり','绿色','Зелёный','สีเขียว','초록','Grün','Green','Verde','Vert','Verde'],['東京|とうきょう','东京','Токио','โตเกียว','도쿄','Tokio','Tokyo','Tokyo','Tokyo','Tokio'],['アマゾン','亚马逊','Амазонка','แอมะซอน','아마존','Amazonas','Amazon','Amazzonia','Amazonie','Amazonia'],['馬|うま','马','Конь','ม้า','말','Pferd','Horse','Cavallo','Cheval','Caballo']]};
+// 挨拶：静かなところから音が鳴り始めたら start、音が止んで静かになったら end から出す
+const GREET={
+  start:[['こんにちは','你好','Привет','สวัสดี','안녕하세요','Hallo','Hello','Ciao','Salut','Hola'],['ようこそ','欢迎','Добро пожаловать','ยินดีต้อนรับ','환영합니다','Willkommen','Welcome','Benvenuto','Bienvenue','Bienvenido'],['おはよう','早上好','Доброе утро','อรุณสวัสดิ์','좋은 아침','Guten Morgen','Good morning','Buongiorno','Bonjour','Buenos días']],
+  end:[['さようなら','再见','До свидания','ลาก่อน','안녕히 가세요','Auf Wiedersehen','Goodbye','Arrivederci','Au revoir','Adiós'],['おやすみ','晚安','Спокойной ночи','ราตรีสวัสดิ์','잘 자요','Gute Nacht','Good night','Buonanotte','Bonne nuit','Buenas noches'],['ありがとう','谢谢','Спасибо','ขอบคุณ','감사합니다','Danke','Thank you','Grazie','Merci','Gracias']]};
 // 言語ごとのフォント（日本語は IPA ゴシックを優先。ほかの文字を IPA ゴシックで出すと字間が全角幅に広がるため分ける）
 const LATIN='-apple-system,"Helvetica Neue",Arial,sans-serif';
 const FONTS=['"IPAGothic","IPAexGothic","Hiragino Sans",sans-serif','"PingFang SC","Hiragino Sans GB",sans-serif',LATIN,'"Thonburi",sans-serif','"Apple SD Gothic Neo",sans-serif',LATIN,LATIN,LATIN,LATIN,LATIN];
-const feat={prev:0,flux:0,avg:0,var:0,hz:200,onsets:[]};
+const feat={prev:0,flux:0,avg:0,var:0,hz:200,onsets:[],quiet:99,active:false};
 let words=[],lastWord=0;
+const rnd=n=>Math.floor(Math.random()*n);
+function wordOf(c){const li=rnd(c.length);let t=c.at(li);if(t.includes('|')){const o=t.split('|');t=o.at(rnd(o.length))}return {txt:t,font:FONTS.at(li)}}
 function pickWord(L){
   const now=performance.now()/1000;feat.onsets=feat.onsets.filter(t=>now-t<4);
   const w={low:feat.hz<350?2:0.5,high:feat.hz>1200?2:0.4,loud:L>0.6?2.5:0.2,quiet:L<0.2?2.5:0.3,drone:feat.var<0.0005?2:0.5,rhythm:feat.onsets.length>2?2:0.3};
   let r=Math.random()*Object.values(w).reduce((a,b)=>a+b,0),cat='drone';
   for(const k in w){r-=w[k];if(r<=0){cat=k;break}}
-  const list=WORDS[cat],c=list.at(Math.floor(Math.random()*list.length)),li=Math.floor(Math.random()*c.length);return {txt:c.at(li),font:FONTS.at(li)};
+  const list=WORDS[cat];return wordOf(list.at(rnd(list.length)));
 }
 const DRAW={
   text(g,s,lvl,h){
     const now=performance.now()/1000,dt=Math.min(0.1,now-(this.t||now));this.t=now;
     const onset=feat.flux>0.06*1.5/s.gain&&lvl>0.05;if(onset)feat.onsets.push(now);
-    const gap=onset?0.6:2.6,R0=Math.min(W,H)*0.32*s.size;
-    if(now-lastWord>gap&&words.length<7&&(onset||lvl>0.02)){
-      lastWord=now;const fs=(24+30*lvl)*s.size*DPR;let x=0,y=0;
+    const R0=Math.min(W,H)*0.32*s.size;
+    const spawn=(wd,big)=>{lastWord=now;const fs=(24+30*Math.max(lvl,big?0.6:0))*s.size*DPR;let x=0,y=0;
       for(let i=0;i<10;i++){const a=Math.random()*Math.PI*2,rr=Math.sqrt(Math.random())*R0;x=Math.cos(a)*rr;y=Math.sin(a)*rr;if(words.every(w=>Math.hypot(w.x-x,w.y-y)>w.fs*1.6))break}
-      words.push({...pickWord(lvl),x,y,fs,t0:now,life:3+Math.random()*2.5,r:(Math.random()-0.5)*0.3,dh:(Math.random()-0.5)*60,vx:(Math.random()-0.5)*12*DPR,vy:(Math.random()-0.5)*12*DPR});
-    }
+      words.push({...wd,x,y,fs,t0:now,life:big?5:3+Math.random()*2.5,r:(Math.random()-0.5)*0.3,dh:(Math.random()-0.5)*60,vx:(Math.random()-0.5)*12*DPR,vy:(Math.random()-0.5)*12*DPR})};
+    // 挨拶：鳴り始め／鳴り終わり
+    if(lvl>0.08){if(feat.quiet>1.5)spawn(wordOf(GREET.start.at(rnd(GREET.start.length))),true);feat.quiet=0;feat.active=true}
+    else if(lvl<0.03){feat.quiet+=dt;if(feat.active&&feat.quiet>1.5){feat.active=false;spawn(wordOf(GREET.end.at(rnd(GREET.end.length))),true)}}
+    const gap=onset?0.6:2.6;
+    if(now-lastWord>gap&&words.length<7&&(onset||lvl>0.02))spawn(pickWord(lvl),false);
     words=words.filter(w=>now-w.t0<w.life);
     g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
     for(const w of words){
