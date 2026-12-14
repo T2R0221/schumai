@@ -17,7 +17,7 @@ DIYアンビエント楽器（シューマン共振ドローン）の演奏表�
   - オンで対象でない見せ方を押す → 消えずに調整の対象になる
   - 対象の見せ方を押す → オフ
   - **Adjust** … 対象の見せ方の調整を小窓で開く（Sensitivity・Trail・Hue・Brightness・Size・Rotation、Reset、Done）。値はブラウザに保存される
-    - スライダーの形（高さはすべて同じ）：Sensitivity＝入力レベルのメーター（緑→黄→赤で振り切れ）、Trail＝彗星（7つの点）、Hue＝いまの色を中心にした色の矩形、Brightness＝左が白・右が黒の矩形（左ほど明るい）、Size＝大小の円（7つ）、Rotation＝蝶ネクタイ型（中央が0、左が逆回り）
+    - スライダーの形（高さはすべて同じ）：Sensitivity＝入力レベルのメーター（緑→黄→赤で振り切れ）、Trail＝彗星（7つの点）、Hue＝いまの色を中心にした色の矩形、Brightness＝左が黒・右が白の矩形（右ほど明るい）、Size＝大小の円（7つ）、Rotation＝蝶ネクタイ型（中央が0、左が逆回り）
   - Flow には Trail・Rotation はなく、Size は表示する周波数の範囲。Scope の Trail の初期値は0
   - Rotation は回り続ける速さ。0 に戻すとその角度で止まる
 - POSITION … 中心（場所）は見せ方ごと。対象の見せ方に効く
