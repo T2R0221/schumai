@@ -60,6 +60,7 @@
   .trk input::-moz-range-thumb{width:6px;height:22px;border:0;border-radius:3px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
   /* 2列のときは Brightness を Hue の真下に */
   .sl[data-p=gain]{order:1}.sl[data-p=trail]{order:2}.sl[data-p=hue]{order:3}.sl[data-p=size]{order:4}.sl[data-p=bri]{order:5}.sl[data-p=rot]{order:6}
+  .seg{order:7;grid-column:1/-1}.segb{display:flex;gap:4px;flex:1}.segb button{flex:1;padding:4px 6px;font-size:12px}
   #msg{position:fixed;top:35%;left:0;right:0;text-align:center;font-size:16px;line-height:1.8;padding:0 24px}
   #msg b{font-size:24px;font-weight:600;letter-spacing:.05em}
   #msg.top{top:calc(14px + env(safe-area-inset-top));text-shadow:0 1px 8px #000,0 0 2px #000;font-size:14px;line-height:1.6;pointer-events:none}
@@ -99,6 +100,7 @@
       <label class="sl" data-p="bri"><span>Brightness</span><div class="trk bri"><input type="range" min="0.2" max="2.5" step="0.05"></div></label>
       <label class="sl" data-p="size"><span>Size</span><div class="trk circles"><input type="range" min="0.3" max="2.5" step="0.05"></div></label>
       <label class="sl" data-p="rot"><span>Rotation</span><div class="trk bow"><input type="range" min="-180" max="180" step="1"></div></label>
+      <div class="sl seg" id="styleRow"><span>Style</span><div class="segb"><button data-v="0">Words</button><button data-v="1">Sounds</button><button data-v="2">Translate</button></div></div>
     </div>
   </div>
   <div class="bar">
@@ -133,7 +135,7 @@ const NAME=Object.fromEntries(MODES);
 // 見せ方ごとの調整値。回転は1秒あたりの角度（0で止まる、マイナスで逆回り）
 const DEF={gain:1.5,trail:0.82,hue:0,size:1,rot:0,bri:1,x:0.5,y:0.5};   // x,y＝中心の位置（画面に対する割合）
 const HIDE={flow:['trail','rot']};   // 流れ（背景）には残像・回転なし。大きさ＝表示する周波数の範囲
-const DEFM={wave:{trail:0},text:{trail:0.5}};   // オシロは流れる線なので残像なしが基本
+const DEFM={wave:{trail:0},text:{trail:0.5,style:0}};   // Text の style：0 Words／1 Sounds／2 Translate   // オシロは流れる線なので残像なしが基本
 const def=k=>({...DEF,...(DEFM[k]||{})});
 let cfg={};MODES.forEach(([k])=>cfg[k]=def(k));
 try{const sv=JSON.parse(localStorage.getItem('sv-cfg')||'null');if(sv)for(const k in cfg)Object.assign(cfg[k],sv[k]||{})}catch(e){}
@@ -222,11 +224,14 @@ MODES.forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l
     else if(k!==target()){order=order.filter(m=>m!==k);order.push(k)}
     else{order.pop();X[k].clearRect(0,0,W,H)}
     upd()};$('modes').appendChild(b)});
+// Text 専用の Style 切り替え（Words／Sounds／Translate）
+document.querySelectorAll('#styleRow button').forEach(b=>b.onclick=()=>{cfg.text.style=+b.dataset.v;words=[];save();upd()});
 function upd(){
   [...$('modes').children].forEach(b=>{b.classList.toggle('on',order.includes(b.dataset.k));b.classList.toggle('tgt',b.dataset.k===target())});
   C.flow.style.opacity=order.length>1?0.5:1;   // 重ねるときは「流れ」を背景として暗めに
   const t=target();$('bAdj').disabled=!t;if(!t){showAdj(false);return}
   $('tName').innerHTML='Adjusting: <b>'+NAME[t]+'</b>';
+  $('styleRow').style.display=target()==='text'?'':'none';document.querySelectorAll('#styleRow button').forEach(b=>b.classList.toggle('on',+b.dataset.v===(cfg.text.style||0)));
   document.querySelectorAll('#adj [data-p]').forEach(d=>{const p=d.dataset.p;d.style.display=(HIDE[t]||[]).includes(p)?'none':'';d.querySelector('input').value=cfg[t][p];setP(d.querySelector('input'))});
 }
 // 調整の小窓：Adjust で開閉。開いている間は操作パネルを隠さない
@@ -310,32 +315,78 @@ const LATIN='-apple-system,"Helvetica Neue",Arial,sans-serif';
 const FONTS=['"IPAGothic","IPAexGothic","Hiragino Sans",sans-serif','"PingFang SC","Hiragino Sans GB",sans-serif',LATIN,'"Thonburi",sans-serif','"Apple SD Gothic Neo",sans-serif',LATIN,LATIN,LATIN,LATIN,LATIN];
 const feat={prev:0,flux:0,avg:0,var:0,hz:200,onsets:[],quiet:99,active:false};
 let words=[],lastWord=0;
-const rnd=n=>Math.floor(Math.random()*n);
-function wordOf(c){const li=rnd(c.length);let t=c.at(li);if(t.includes('|')){const o=t.split('|');t=o.at(rnd(o.length))}return {txt:t,font:FONTS.at(li)}}
-function pickWord(L){
+const rnd=n=>Math.floor(Math.random()*n),one=a=>a.at(rnd(a.length));
+// 日本語の「漢字|ひらがな」はどちらかを選ぶ
+const txtOf=(c,li)=>{let t=c.at(li);if(t.includes('|'))t=one(t.split('|'));return t};
+function wordOf(c){const li=rnd(c.length);return {txt:txtOf(c,li),font:FONTS.at(li)}}
+function pickConcept(L){
   const now=performance.now()/1000;feat.onsets=feat.onsets.filter(t=>now-t<4);
   const w={low:feat.hz<350?2:0.5,high:feat.hz>1200?2:0.4,loud:L>0.6?2.5:0.2,quiet:L<0.2?2.5:0.3,drone:feat.var<0.0005?2:0.5,rhythm:feat.onsets.length>2?2:0.3};
   let r=Math.random()*Object.values(w).reduce((a,b)=>a+b,0),cat='drone';
   for(const k in w){r-=w[k];if(r<=0){cat=k;break}}
-  const list=WORDS[cat];return wordOf(list.at(rnd(list.length)));
+  return one(WORDS[cat]);
+}
+const pickWord=L=>wordOf(pickConcept(L));
+// ── Sounds：音を聞こえたままの、意味のない言葉（擬音）にする ──
+// 高さ→母音、立ち上がりと大きさ→子音、長さ・リズム→のばす／くり返す。同じ発音を5つの文字で書ける
+const KANA={'':'あいうえお',k:'かきくけこ',g:'がぎぐげご',s:'さしすせそ',z:'ざじずぜぞ',t:'たちつてと',d:'だぢづでど',n:'なにぬねの',h:'はひふへほ',b:'ばびぶべぼ',p:'ぱぴぷぺぽ',m:'まみむめも',r:'らりるれろ'};
+const CYR={'':['а','и','у','э','о'],k:['ка','ки','ку','кэ','ко'],g:['га','ги','гу','гэ','го'],s:['са','си','су','сэ','со'],z:['дза','дзи','дзу','дзэ','дзо'],t:['та','ти','цу','тэ','то'],d:['да','дзи','дзу','дэ','до'],n:['на','ни','ну','нэ','но'],h:['ха','хи','фу','хэ','хо'],b:['ба','би','бу','бэ','бо'],p:['па','пи','пу','пэ','по'],m:['ма','ми','му','мэ','мо'],r:['ра','ри','ру','рэ','ро'],w:['ва','ви','ву','вэ','во']};
+const VI='aiueo',HI0={'':11,k:15,g:0,s:9,z:12,t:16,d:3,n:2,h:18,b:7,p:17,m:6,r:5,w:11},HMED=[0,20,13,5,8],HMEDW=[9,16,13,15,14];
+function soundSeq(L,onset){
+  const hz=feat.hz,V=hz<250?one(['o','u']):hz<600?one(['a','o','u']):hz<1500?one(['a','e']):one(['i','e']);
+  const rhythm=feat.onsets.length>2,quiet=L<0.15;
+  const C=onset&&L>0.5?one(['b','d','g']):onset?one(['p','t','k']):quiet?one(['h','s','','f']):one(['m','n','w','b','']);
+  const c=C==='f'?'h':C,v=C==='f'?'u':V,S={c,v};
+  if(rhythm){const S2={c:one(['t','r','k','p','d']),v:one(['a','o','u'])};return Math.random()<0.5?[S,'N',S,'N']:[S,S2,S,S2]}
+  if(onset&&L>0.4)return Math.random()<0.5?[S,'Q']:[S,'-','N'];
+  if(quiet)return Math.random()<0.5?[S,'-','N']:[S,'-','-'];
+  return Math.random()<0.5?[S,'-','-','N']:[S,'-',{c:'',v:v==='o'?'u':v},'N'];
+}
+function seqToScripts(q){
+  let hira='',lat='',cyr='',hang=[];
+  for(let i=0;i<q.length;i++){const t=q[i];
+    if(t==='-'){const lv=lat.at(-1)||'u';hira+='ー';lat+=/[aiueo]/.test(lv)?lv:'u';cyr+=cyr.at(-1)||'у';const last=hang.at(-1);if(last)hang.push({i:11,m:last.b,b:last.b,f:0});continue}
+    if(t==='N'){hira+='ん';lat+='n';cyr+='н';const last=hang.at(-1);if(last&&!last.f)last.f=4;else hang.push({i:11,m:18,b:18,f:4});continue}
+    if(t==='Q'){hira+='っ';lat+='!';cyr+='!';const last=hang.at(-1);if(last&&!last.f)last.f=19;continue}
+    const vi=VI.indexOf(t.v);
+    hira+=t.c==='w'?['わ','うぃ','う','うぇ','うぉ'].at(vi):KANA[t.c].at(vi);
+    lat+=({si:'shi',ti:'chi',tu:'tsu',hu:'fu',zi:'ji',di:'ji',du:'zu'})[t.c+t.v]||(t.c+t.v);
+    cyr+=CYR[t.c].at(vi);
+    hang.push({i:HI0[t.c],m:t.c==='w'?HMEDW.at(vi):HMED.at(vi),b:HMED.at(vi),f:0});
+  }
+  const kata=[...hira].map(ch=>{const k=ch.charCodeAt(0);return k>=0x3041&&k<=0x3096?String.fromCharCode(k+0x60):ch}).join('');
+  const hg=hang.map(h=>String.fromCharCode(0xAC00+(h.i*21+h.m)*28+h.f)).join('');
+  return [[hira,FONTS.at(0)],[kata,FONTS.at(0)],[lat,LATIN],[hg,FONTS.at(4)],[cyr[0].toUpperCase()+cyr.slice(1),LATIN]];
 }
 const DRAW={
   text(g,s,lvl,h){
     const now=performance.now()/1000,dt=Math.min(0.1,now-(this.t||now));this.t=now;
+    const style=s.style||0;if(style!==this.style){words=[];this.style=style}
     const onset=feat.flux>0.06*1.5/s.gain&&lvl>0.05;if(onset)feat.onsets.push(now);
     const R0=Math.min(W,H)*0.32*s.size;
-    const spawn=(wd,big)=>{lastWord=now;const fs=(24+30*Math.max(lvl,big?0.6:0))*s.size*DPR;let x=0,y=0;
-      for(let i=0;i<10;i++){const a=Math.random()*Math.PI*2,rr=Math.sqrt(Math.random())*R0;x=Math.cos(a)*rr;y=Math.sin(a)*rr;if(words.every(w=>Math.hypot(w.x-x,w.y-y)>w.fs*1.6))break}
-      words.push({...wd,x,y,fs,t0:now,life:big?5:3+Math.random()*2.5,r:(Math.random()-0.5)*0.3,dh:(Math.random()-0.5)*60,vx:(Math.random()-0.5)*12*DPR,vy:(Math.random()-0.5)*12*DPR})};
-    // 挨拶：鳴り始め／鳴り終わり
-    if(lvl>0.08){if(feat.quiet>1.5)spawn(wordOf(GREET.start.at(rnd(GREET.start.length))),true);feat.quiet=0;feat.active=true}
-    else if(lvl<0.03){feat.quiet+=dt;if(feat.active&&feat.quiet>1.5){feat.active=false;spawn(wordOf(GREET.end.at(rnd(GREET.end.length))),true)}}
-    const gap=onset?0.6:2.6;
-    if(now-lastWord>gap&&words.length<7&&(onset||lvl>0.02))spawn(pickWord(lvl),false);
+    const place=fs=>{let x=0,y=0;for(let i=0;i<10;i++){const a=Math.random()*Math.PI*2,rr=Math.sqrt(Math.random())*R0;x=Math.cos(a)*rr;y=Math.sin(a)*rr;if(words.every(w=>Math.hypot(w.x-x,w.y-y)>w.fs*1.6))break}return [x,y]};
+    const spawn=(wd,big,extra)=>{lastWord=now;const fs=(24+30*Math.max(lvl,big?0.6:0))*s.size*DPR*(style===1?1.2:1)*(style===2?1.3:1);const [x,y]=place(fs);
+      words.push({...wd,x,y,fs,t0:now,life:big?5:3+Math.random()*2.5,r:(Math.random()-0.5)*0.3,dh:(Math.random()-0.5)*60,vx:(Math.random()-0.5)*12*DPR,vy:(Math.random()-0.5)*12*DPR,...extra})};
+    // Translate：言葉を1つ出し、同じ場所で10言語を順にめぐる
+    const tr=c=>{const li=rnd(c.length);return {c,li,txt:txtOf(c,li),font:FONTS.at(li),n:0,sw:now}};
+    // 挨拶：鳴り始め／鳴り終わり（Sounds では出さない）
+    if(lvl>0.08){if(feat.quiet>1.5&&style!==1){const c=one(GREET.start);style===2?spawn(tr(c),true,{life:99}):spawn(wordOf(c),true)}feat.quiet=0;feat.active=true}
+    else if(lvl<0.03){feat.quiet+=dt;if(feat.active&&feat.quiet>1.5){feat.active=false;if(style!==1){const c=one(GREET.end);style===2?spawn(tr(c),true,{life:99}):spawn(wordOf(c),true)}}}
+    if(style===2){
+      if(now-lastWord>2&&words.length<3&&lvl>0.02)spawn(tr(pickConcept(lvl)),false,{life:99});
+      for(const w of words){if(now-w.sw>(onset?0.5:1.1)){w.sw=now;w.n++;w.li=(w.li+1)%w.c.length;w.txt=txtOf(w.c,w.li);w.font=FONTS.at(w.li);if(w.n>=w.c.length-1)w.life=now-w.t0+1.2}}
+    }else{
+      const gap=onset?0.6:2.6;
+      if(now-lastWord>gap&&words.length<7&&(onset||lvl>0.02)){
+        if(style===1){const [txt,font]=one(seqToScripts(soundSeq(lvl,onset)));spawn({txt,font},false)}else spawn(pickWord(lvl),false);
+      }
+    }
     words=words.filter(w=>now-w.t0<w.life);
     g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
     for(const w of words){
-      const u=(now-w.t0)/w.life,al=u<0.12?u/0.12:u>0.7?(1-u)/0.3:1;w.x+=w.vx*dt;w.y+=w.vy*dt;
+      const u=(now-w.t0)/w.life;let al=u<0.12?u/0.12:u>0.7?(1-u)/0.3:1;
+      if(w.c){al=Math.min(1,(now-w.t0)/0.3,(w.t0+w.life-now)/1.2)*Math.min(1,0.25+(now-w.sw)/0.25)}   // Translate：切り替わるたびに少しフェード
+      w.x+=w.vx*dt;w.y+=w.vy*dt;
       g.save();g.translate(w.x,w.y);g.rotate(w.r);g.font=`600 ${w.fs}px ${w.font}`;
       g.globalAlpha=al*0.3;g.lineWidth=6*DPR;g.strokeStyle=`hsl(${h+w.dh},90%,55%)`;g.strokeText(w.txt,0,0);
       g.globalAlpha=al;g.fillStyle=`hsl(${h+w.dh},90%,${70+lvl*20}%)`;g.fillText(w.txt,0,0);g.restore();
@@ -415,7 +466,9 @@ const STEPS=[
   {on:['ring','bars','wave'],p:'pos',c:'Drag to move each view'},
   {on:['orbit'],p:'gain',a:1.5,b:3.2,ping:true,c:'Sensitivity'},
   {on:['orbit','flow'],p:'size',a:1,b:0.4,c:'Flow: background spectrum'},
-  {on:['text'],p:'size',a:1,b:1.5,ping:true,c:'Text: words the sound suggests'}];
+  {on:['text'],p:'size',a:1,b:1.5,ping:true,c:'Text: words the sound suggests'},
+  {on:['text'],p:'style',a:1,b:1,c:'Text · Sounds: the sound as made-up words'},
+  {on:['text'],p:'style',a:2,b:2,c:'Text · Translate: one word through 10 languages'}];
 const STEP_T=3.6;
 function attSet(t,p,v){cfg[t][p]=v;const d=document.querySelector('#adj [data-p='+p+']');if(d&&t===target()){const i=d.querySelector('input');i.value=v;setP(i)}if(p==='bri')applyBri()}
 function attTick(now){
