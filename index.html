@@ -103,6 +103,7 @@
         <select id="dev" style="display:none"></select>
         <button id="bDemo">Demo</button>
         <label class="file">File<input id="file" type="file" accept="audio/*"></label>
+        <button id="bStop">Stop</button>
       </div>
     </div>
     <div class="sec"><span class="cap">VIEW</span>
@@ -243,6 +244,7 @@ const waveHist=[];   // オシロ：1コマごとに波形の点を数個ずつ�
 function frame(now){
   requestAnimationFrame(frame);
   const dt=Math.min(0.1,(now-last)/1000);last=now;
+  if(!att&&!src)return;   // 何も鳴っていない開始画面では描かない
   if(att){synth(dt);attTick(now)}else if(an){an.getFloatTimeDomainData(tbuf);an.getByteFrequencyData(fbuf)}
   if(!tbuf)return;
   // 音量（RMS）と重心周波数による色相（全体共通）
@@ -369,12 +371,15 @@ function stopAttract(){
   showAdj(false);upd();applyBri();
   const m=$('msg');m.classList.remove('top');m.innerHTML=START_MSG;if(src)m.style.display='none';
 }
+// Stop：入力・デモ音・曲を止めて開始画面（デモ表示）に戻る
+$('bStop').onclick=()=>{stopSrc();$('dev').style.display='none';MODES.forEach(([k])=>X[k].clearRect(0,0,W,H));waveHist.length=0;
+  showAdj(false);$('msg').innerHTML=START_MSG;$('msg').style.display='';setTimeout(startAttract,0)};
 function armIdle(){clearTimeout(attIdle);attIdle=setTimeout(()=>{if(!src)startAttract()},30000)}
 addEventListener('pointerdown',()=>{stopAttract();armIdle()},true);
 addEventListener('keydown',()=>{stopAttract();armIdle()},true);
 startAttract();
 requestAnimationFrame(frame);
-// キーボード（Mac）：1〜5 見せ方（オン＋対象／対象に切り替え／対象ならオフ）／C 中心の追従・固定／R 中央に戻す／F 全画面／D デモ音／M 入力／A 調整の小窓／Esc 閉じる／H 操作パネル／↑↓ 感度（対象の見せ方）
+// キーボード（Mac）：1〜5 見せ方（オン＋対象／対象に切り替え／対象ならオフ）／C 中心の追従・固定／R 中央に戻す／F 全画面／D デモ音／M 入力／S 停止して開始画面へ／A 調整の小窓／Esc 閉じる／H 操作パネル／↑↓ 感度（対象の見せ方）
 addEventListener('keydown',e=>{
   if(e.target.tagName==='SELECT')return;
   const k=e.key.toLowerCase();
@@ -383,6 +388,7 @@ addEventListener('keydown',e=>{
   else if(k==='c')$('bFollow').click();
   else if(k==='r')$('bCenter').click();
   else if(k==='d')$('bDemo').click();
+  else if(k==='s')$('bStop').click();
   else if(k==='m')$('bMic').click();
   else if(k==='a'){if(!$('bAdj').disabled)$('bAdj').click()}
   else if(k==='escape')showAdj(false);
