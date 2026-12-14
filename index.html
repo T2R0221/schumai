@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Schumann Visualizer</title>
+<meta name="apple-mobile-web-app-title" content="Schumann">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon.png">
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:-apple-system,"Hiragino Sans",sans-serif;color:#ddd;-webkit-user-select:none;user-select:none}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #ui{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+      background:linear-gradient(transparent,rgba(0,0,0,.75) 40%);transition:opacity .6s}
+  #ui.hide{opacity:0;pointer-events:none}
+  button,select,label.file{background:rgba(255,255,255,.08);color:#eee;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:9px 14px;font-size:15px;white-space:nowrap}
+  button.on{background:rgba(120,200,255,.25);border-color:rgba(120,200,255,.6)}
+  input[type=range]{width:120px;accent-color:#7cf}
+  .grp{display:flex;gap:6px;align-items:center;white-space:nowrap}
+  #msg{position:fixed;top:40%;left:0;right:0;text-align:center;font-size:17px;line-height:1.8;padding:0 24px}
+  #msg b{font-size:24px;font-weight:600;letter-spacing:.05em}
+  input[type=file]{display:none}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas><canvas id="c"></canvas>
+<div id="msg"><b>Schumann Visualizer</b><br>下の「マイク／入力」で開始<br><small>入力がなくても「デモ音」で動作確認できます</small></div>
+<div id="ui">
+  <div class="grp">
+    <button id="bMic">マイク／入力</button>
+    <select id="dev" style="display:none"></select>
+    <button id="bDemo">デモ音</button>
+    <label class="file">音声ファイル<input id="file" type="file" accept="audio/*"></label>
+  </div>
+  <div class="grp" id="modes"></div>
+  <div class="grp">感度<input id="gain" type="range" min="0.2" max="8" step="0.1" value="1.5"></div>
+  <div class="grp">残像<input id="trail" type="range" min="0" max="0.97" step="0.01" value="0.82"></div>
+  <button id="bFollow" class="on">中心を追従</button>
+  <button id="bFull">全画面</button>
+</div>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d'),bgc=document.getElementById('bg'),bg=bgc.getContext('2d');
+let W,H,DPR;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=cv.width=bgc.width=innerWidth*DPR;H=cv.height=bgc.height=innerHeight*DPR;px=tx=W/2;py=ty=H/2}
+let px=0,py=0,tx=0,ty=0,follow=true;
+addEventListener('resize',resize);resize();
+
+let ac,an,src,demoNodes=[],tbuf,fbuf,mediaEl;
+const $=id=>document.getElementById(id);
+function ensureCtx(){
+  if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();an=ac.createAnalyser();an.fftSize=4096;an.smoothingTimeConstant=0.8;
+    tbuf=new Float32Array(an.fftSize);fbuf=new Uint8Array(an.frequencyBinCount)}
+  if(ac.state==='suspended')ac.resume();
+}
+function stopSrc(){
+  if(src){try{src.disconnect()}catch(e){} if(src.mediaStream)src.mediaStream.getTracks().forEach(t=>t.stop())}
+  demoNodes.forEach(n=>{try{n.stop&&n.stop();n.disconnect()}catch(e){}});demoNodes=[];
+  if(mediaEl){mediaEl.pause();mediaEl=null}
+  src=null;['bMic','bDemo'].forEach(i=>$(i).classList.remove('on'));
+}
+async function startMic(deviceId){
+  ensureCtx();stopSrc();
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({audio:{deviceId:deviceId?{exact:deviceId}:undefined,
+      echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    src=ac.createMediaStreamSource(s);src.connect(an);$('bMic').classList.add('on');hideMsg();
+    const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');
+    const sel=$('dev');sel.innerHTML='';devs.forEach((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||('入力'+(i+1));sel.appendChild(o)});
+    const cur=s.getAudioTracks()[0].getSettings().deviceId;if(cur)sel.value=cur;sel.style.display=devs.length>1?'':'none';
+  }catch(e){
+    $('msg').style.display='';$('msg').innerHTML='<b>入力を開けませんでした</b><br>このページの表示環境ではマイクが使えない可能性があります。<br>Safari で直接開いたページ（https）で試してください。<br><small>'+e.name+'</small>';
+  }
+}
+$('bMic').onclick=()=>startMic();
+$('dev').onchange=e=>startMic(e.target.value);
+// デモ：7.83Hz のゆらぎをもつドローン
+$('bDemo').onclick=()=>{
+  ensureCtx();stopSrc();
+  const out=ac.createGain();out.gain.value=0.18;out.connect(an);out.connect(ac.destination);
+  const lfo=ac.createOscillator();lfo.frequency.value=7.83;const lg=ac.createGain();lg.gain.value=0.5;lfo.connect(lg);
+  const amp=ac.createGain();amp.gain.value=0.5;lg.connect(amp.gain);amp.connect(out);
+  [[110,'sine',1],[164.8,'triangle',.5],[220.5,'sine',.35],[330,'sine',.15]].forEach(([f,t,v])=>{
+    const o=ac.createOscillator();o.type=t;o.frequency.value=f;const gg=ac.createGain();gg.gain.value=v;o.connect(gg).connect(amp);o.start();demoNodes.push(o,gg)});
+  lfo.start();demoNodes.push(lfo,lg,amp,out);src=out;$('bDemo').classList.add('on');hideMsg();
+};
+$('file').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;ensureCtx();stopSrc();
+  mediaEl=new Audio(URL.createObjectURL(f));mediaEl.loop=true;
+  src=ac.createMediaElementSource(mediaEl);src.connect(an);src.connect(ac.destination);mediaEl.play();hideMsg();
+};
+$('bFull').onclick=()=>{const d=document.documentElement;(d.requestFullscreen||d.webkitRequestFullscreen||(()=>{})).call(d)};
+function hideMsg(){$('msg').style.display='none'}
+
+// UIは操作がないと消える。画面タップで再表示
+let uiT;function pokeUI(){$('ui').classList.remove('hide');clearTimeout(uiT);uiT=setTimeout(()=>{if(src)$('ui').classList.add('hide')},4000)}
+addEventListener('pointerdown',pokeUI);addEventListener('pointermove',pokeUI);pokeUI();
+function aim(e){if(!follow||e.target.closest('#ui'))return;if(e.pointerType!=='mouse'&&e.type==='pointermove'&&!e.buttons&&e.pressure===0)return;tx=e.clientX*DPR;ty=e.clientY*DPR}
+addEventListener('pointermove',aim);addEventListener('pointerdown',aim);
+$('bFollow').onclick=()=>{follow=!follow;$('bFollow').classList.toggle('on',follow);if(!follow){tx=W/2;ty=H/2}};
+
+const MODES=[['ring','リング'],['bars','スペクトル'],['orbit','位相'],['flow','流れ']];
+const on=new Set(['ring']);
+MODES.forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l;b.onclick=()=>{on.has(k)?on.delete(k):on.add(k);if(k==='flow')bg.clearRect(0,0,W,H);upd()};b.dataset.k=k;$('modes').appendChild(b)});
+function upd(){[...$('modes').children].forEach(b=>b.classList.toggle('on',on.has(b.dataset.k)));bgc.style.opacity=on.size>1?0.5:1}  // 重ねるときは「流れ」を背景として暗めにupd();
+
+let hue=200,lvl=0,t0=performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  const gain=+$('gain').value,trail=+$('trail').value;
+  if(an){an.getFloatTimeDomainData(tbuf);an.getByteFrequencyData(fbuf)}else{tbuf&&tbuf.fill(0)}
+  // 音量（RMS）
+  let rms=0;if(tbuf){for(let i=0;i<tbuf.length;i++)rms+=tbuf[i]*tbuf[i];rms=Math.sqrt(rms/tbuf.length)}
+  lvl+= (Math.min(1,rms*gain*4)-lvl)*0.15;
+  // 重心周波数で色相を決める
+  let num=0,den=0;if(fbuf)for(let i=2;i<fbuf.length/4;i++){num+=i*fbuf[i];den+=fbuf[i]}
+  const cen=den?num/den:20;hue+=((180+Math.min(160,cen*1.2))-hue)*0.03;
+  g.globalCompositeOperation='destination-out';g.fillStyle=`rgba(0,0,0,${1-trail})`;g.fillRect(0,0,W,H);  // 残像：透明に向けて薄める
+  px+=(tx-px)*0.12;py+=(ty-py)*0.12;
+  g.globalCompositeOperation='lighter';
+  const cx=px,cy=py,R=Math.min(W,H)*0.28;
+  if(!tbuf)return;
+  if(on.has('ring')){
+    const N=720,step=Math.floor(tbuf.length/N);
+    for(let pass=0;pass<2;pass++){
+      g.beginPath();
+      for(let i=0;i<=N;i++){const a=i/N*Math.PI*2-Math.PI/2;const v=tbuf[(i%N)*step]*gain;const r=R*(1+lvl*0.3)+v*R*0.9;
+        const x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;i?g.lineTo(x,y):g.moveTo(x,y)}
+      g.strokeStyle=`hsla(${hue+pass*40},90%,${55+lvl*25}%,${pass?0.35:0.9})`;g.lineWidth=(pass?10:2.2)*DPR;g.shadowBlur=0;g.stroke();
+    }
+    const gr=g.createRadialGradient(cx,cy,0,cx,cy,R*0.9);gr.addColorStop(0,`hsla(${hue},90%,60%,${0.25*lvl})`);gr.addColorStop(1,'transparent');g.fillStyle=gr;g.fillRect(0,0,W,H);
+  }
+  if(on.has('bars')){
+    const N=96,bw=W/N/2,maxBin=fbuf.length*0.35;
+    for(let i=0;i<N;i++){
+      const b0=Math.floor(Math.pow(i/N,2)*maxBin)+1,b1=Math.max(b0+1,Math.floor(Math.pow((i+1)/N,2)*maxBin)+1);
+      let m=0;for(let k=b0;k<b1;k++)m=Math.max(m,fbuf[k]);const h=Math.pow(m/255,1.4)*H*0.45*Math.min(2,gain/1.5);
+      g.fillStyle=`hsla(${hue+i*1.5},85%,${45+m/8}%,0.85)`;
+      const xL=cx-(i+1)*bw,xR=cx+i*bw;g.fillRect(xL,cy-h,bw*0.8,h*2);g.fillRect(xR,cy-h,bw*0.8,h*2);
+    }
+  }
+  if(on.has('orbit')){
+    // 信号と少し遅らせた信号をX/Yに（ドローンだと渦や花の形になる）
+    const d=Math.floor(ac?ac.sampleRate/440:100),N=Math.min(2048,tbuf.length-d);
+    g.beginPath();
+    for(let i=0;i<N;i++){const x=cx+tbuf[i]*gain*R*1.6,y=cy-tbuf[i+d]*gain*R*1.6;i?g.lineTo(x,y):g.moveTo(x,y)}
+    g.strokeStyle=`hsla(${hue},95%,${55+lvl*20}%,0.55)`;g.lineWidth=1.6*DPR;g.stroke();
+  }
+  if(on.has('flow')){
+    // 右から左に流れるスペクトログラム（周波数は対数）
+    bg.globalCompositeOperation='copy';bg.drawImage(bgc,-3*DPR,0);bg.globalCompositeOperation='source-over';
+    const x=W-3*DPR,maxBin=fbuf.length*0.5,rows=Math.floor(H/(2*DPR));
+    for(let r=0;r<rows;r++){
+      const f=Math.pow(maxBin,(r/rows))|0,v=fbuf[Math.min(fbuf.length-1,f)]/255*Math.min(2,gain/1.5);
+      bg.fillStyle=`hsl(${hue-120+v*160},90%,${Math.min(70,v*65)}%)`;bg.fillRect(x,H-(r+1)*2*DPR,3*DPR,2*DPR);
+    }
+  }
+}
+requestAnimationFrame(frame);
+// キーボード（Mac）：1〜4 見せ方を重ねる（押すたびオン／オフ）／C 中心の追従／F 全画面／D デモ音／M 入力／H 操作パネルを隠す／↑↓ 感度
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  if('1234'.includes(k)&&k.length===1){$('modes').children[+k-1].click()}
+  else if(k==='f')$('bFull').click();
+  else if(k==='c')$('bFollow').click();
+  else if(k==='d')$('bDemo').click();
+  else if(k==='m')$('bMic').click();
+  else if(k==='h'){clearTimeout(uiT);$('ui').classList.toggle('hide')}
+  else if(k==='arrowup'||k==='arrowdown'){const r=$('gain');r.value=+r.value+(k==='arrowup'?0.2:-0.2)}
+});
+</script>
+</body>
+</html>
