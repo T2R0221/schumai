@@ -1,11 +1,15 @@
 # Schumann Visualizer
 
+![Schumann Visualizer](banner.png)
+
 音に反応するビジュアライザ（ブラウザで動作、Web Audio API）。
 DIYアンビエント楽器（シューマン共振ドローン）の演奏表示用。
 
 **開く:** https://t2r0221.github.io/schumann-visualizer/
 
 ## 使い方
+開くとまず開始画面のデモが流れる（音は出ない）。見せ方が切り替わり、スライダーが自動で動いて調整の効き方を見せる。画面に触れるかキーを押すと止まり、元の設定に戻る。入力がないまま30秒たつとまた始まる。
+
 画面の表示は英語。操作パネルは INPUT（入力）／VIEW（見せ方）／POSITION（位置）の3つに分かれる。
 
 - INPUT

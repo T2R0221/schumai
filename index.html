@@ -7,6 +7,12 @@
 <title>Schumann Visualizer</title>
 <meta name="apple-mobile-web-app-title" content="Schumann">
 <meta name="theme-color" content="#000000">
+<meta name="description" content="Live visuals for a 7.83 Hz drone instrument">
+<meta property="og:title" content="Schumann Visualizer">
+<meta property="og:description" content="Live visuals for a 7.83 Hz drone instrument">
+<meta property="og:image" content="https://t2r0221.github.io/schumann-visualizer/banner.png">
+<meta property="og:url" content="https://t2r0221.github.io/schumann-visualizer/">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="favicon.png">
 <style>
@@ -56,6 +62,10 @@
   .sl[data-p=gain]{order:1}.sl[data-p=trail]{order:2}.sl[data-p=hue]{order:3}.sl[data-p=size]{order:4}.sl[data-p=bri]{order:5}.sl[data-p=rot]{order:6}
   #msg{position:fixed;top:35%;left:0;right:0;text-align:center;font-size:16px;line-height:1.8;padding:0 24px}
   #msg b{font-size:24px;font-weight:600;letter-spacing:.05em}
+  #msg.top{top:calc(14px + env(safe-area-inset-top));text-shadow:0 1px 8px #000,0 0 2px #000;font-size:14px;line-height:1.6;pointer-events:none}
+  #msg.top b{font-size:20px}
+  #cap{display:inline-block;margin-top:6px;padding:3px 12px;border-radius:20px;background:rgba(255,210,110,.18);color:#fd8;font-size:14px}
+  .sl.demo span{color:#fd8}
   input[type=file]{display:none}
   /* iPhone など狭い画面 */
   @media (max-width:600px),(max-height:500px){
@@ -117,7 +127,7 @@ const def=k=>({...DEF,...(DEFM[k]||{})});
 let cfg={};MODES.forEach(([k])=>cfg[k]=def(k));
 try{const sv=JSON.parse(localStorage.getItem('sv-cfg')||'null');if(sv)for(const k in cfg)Object.assign(cfg[k],sv[k]||{})}catch(e){}
 function applyBri(){for(const k in cfg){const c=document.getElementById('cv-'+k);if(c)c.style.filter=cfg[k].bri===1?'':`brightness(${cfg[k].bri})`}}
-function save(){applyBri();try{localStorage.setItem('sv-cfg',JSON.stringify(cfg))}catch(e){}}
+function save(){applyBri();if(typeof att!=='undefined'&&att)return;try{localStorage.setItem('sv-cfg',JSON.stringify(cfg))}catch(e){}}
 let svT;function saveSoon(){clearTimeout(svT);svT=setTimeout(save,500)}
 
 const C={},X={};MODES.forEach(([k])=>{C[k]=$('cv-'+k);X[k]=C[k].getContext('2d')});
@@ -231,7 +241,7 @@ const waveHist=[];   // オシロ：1コマごとに波形の点を数個ずつ�
 function frame(now){
   requestAnimationFrame(frame);
   const dt=Math.min(0.1,(now-last)/1000);last=now;
-  if(an){an.getFloatTimeDomainData(tbuf);an.getByteFrequencyData(fbuf)}
+  if(att){synth(dt);attTick(now)}else if(an){an.getFloatTimeDomainData(tbuf);an.getByteFrequencyData(fbuf)}
   if(!tbuf)return;
   // 音量（RMS）と重心周波数による色相（全体共通）
   let rms=0;for(let i=0;i<tbuf.length;i++)rms+=tbuf[i]*tbuf[i];rms=Math.sqrt(rms/tbuf.length);
@@ -302,6 +312,64 @@ function drawFlow(bg,s,h){
     bg.fillStyle=`hsl(${h-120+v*160},90%,${Math.min(70,v*65)}%)`;bg.fillRect(x,H-(r+1)*2*DPR,3*DPR,2*DPR);
   }
 }
+// ── 開始画面のデモ：音は出さず、デモ音と同じ波形をページ内で作って表示。スライダーが自動で動いて調整の効き方を見せる
+//    画面に触れる／キーを押すと止まり、元の設定に戻る。入力がないまま30秒たつとまた始まる
+let att=false,attSnap=null,attIdle=0,attStep=-1,attT0=0,synT=0;
+const START_MSG=$('msg').innerHTML,SR=48000,PARTS=[[110,1],[164.8,.5],[220.5,.35],[330,.15]];
+function synth(dt){
+  if(!tbuf){tbuf=new Float32Array(4096);fbuf=new Uint8Array(2048)}
+  synT+=dt;const n=tbuf.length,t0=synT-n/SR;
+  for(let i=0;i<n;i++){const t=t0+i/SR;let v=0;for(const [f,a] of PARTS)v+=a*Math.sin(2*Math.PI*f*t);
+    tbuf[i]=0.18*(0.5+0.5*Math.sin(2*Math.PI*7.83*t))*v}
+  const m=0.18*(0.5+0.5*Math.sin(2*Math.PI*7.83*synT)),bw=SR/n;
+  for(let k=0;k<fbuf.length;k++){let mag=0.00002*Math.random();for(const [f,a] of PARTS){const d=k-f/bw;mag+=a*m*Math.exp(-d*d/1.2)}
+    fbuf[k]=Math.max(0,Math.min(255,(20*Math.log10(mag+1e-7)+100)/70*255))}
+}
+// ping:true は行って戻る（最後に元の値へ）。ないものは a→b へ動いてそのまま
+const STEPS=[
+  {on:['ring'],p:'hue',a:0,b:170,ping:true,c:'Hue: color'},
+  {on:['ring'],p:'size',a:1,b:1.5,ping:true,c:'Size'},
+  {on:['ring'],p:'rot',a:0,b:60,c:'Rotation: spin speed'},
+  {on:['ring','bars'],p:'bri',a:1,b:0.25,ping:true,c:'Brightness'},
+  {on:['ring','bars'],p:'rot',a:0,b:-50,c:'Rotation: 0 stops at that angle'},
+  {on:['bars','wave','ring'],p:'trail',a:0.82,b:0.3,ping:true,c:'Trail: afterimage'},
+  {on:['ring','bars','wave'],p:'pos',c:'Drag to move each view'},
+  {on:['orbit'],p:'gain',a:1.5,b:3.2,ping:true,c:'Sensitivity'},
+  {on:['orbit','flow'],p:'size',a:1,b:0.4,c:'Flow: background spectrum'}];
+const STEP_T=3.6;
+function attSet(t,p,v){cfg[t][p]=v;const d=document.querySelector('#adj [data-p='+p+']');if(d&&t===target()){const i=d.querySelector('input');i.value=v;setP(i)}if(p==='bri')applyBri()}
+function attTick(now){
+  const el=Math.max(0,(now-attT0)/1000),i=Math.floor(el/STEP_T)%STEPS.length,u=(el%STEP_T)/STEP_T,st=STEPS[i],e=u<.5?2*u*u:1-2*(1-u)*(1-u);
+  if(i!==attStep){
+    if(i===0){MODES.forEach(([k])=>cfg[k]=def(k));for(const k in ang)ang[k]=0;applyBri()}
+    attStep=i;for(const k of st.on)if(!order.includes(k)){X[k].clearRect(0,0,W,H);if(k==='wave')waveHist.length=0}
+    MODES.forEach(([k])=>{if(!st.on.includes(k))X[k].clearRect(0,0,W,H)});
+    order=[...st.on];upd();showAdj(true);
+    document.querySelectorAll('#adj .sl').forEach(d=>d.classList.toggle('demo',d.dataset.p===st.p));
+    $('cap').textContent=st.c;
+  }
+  const t=target();
+  if(st.p==='pos'){const a=u*Math.PI*2;cfg[t].x=0.5+0.22*Math.cos(a);cfg[t].y=0.42+0.14*Math.sin(a)}
+  else attSet(t,st.p,st.a+(st.b-st.a)*(st.ping?Math.sin(Math.PI*u):e));
+}
+function startAttract(){
+  if(att||src)return;att=true;attStep=-1;attT0=performance.now();
+  attSnap={cfg:JSON.stringify(cfg),order:[...order]};
+  const m=$('msg');m.style.display='';m.classList.add('top');
+  m.innerHTML='<b>Schumann Visualizer</b><br>Tap <b style="font-size:inherit">Input</b> to start · <b style="font-size:inherit">Demo</b> plays sound<br><span id="cap"></span>';
+}
+function stopAttract(){
+  if(!att)return;att=false;
+  cfg=JSON.parse(attSnap.cfg);order=attSnap.order;for(const k in ang)ang[k]=0;
+  MODES.forEach(([k])=>X[k].clearRect(0,0,W,H));waveHist.length=0;
+  document.querySelectorAll('#adj .sl').forEach(d=>d.classList.remove('demo'));
+  showAdj(false);upd();applyBri();
+  const m=$('msg');m.classList.remove('top');m.innerHTML=START_MSG;if(src)m.style.display='none';
+}
+function armIdle(){clearTimeout(attIdle);attIdle=setTimeout(()=>{if(!src)startAttract()},30000)}
+addEventListener('pointerdown',()=>{stopAttract();armIdle()},true);
+addEventListener('keydown',()=>{stopAttract();armIdle()},true);
+startAttract();
 requestAnimationFrame(frame);
 // キーボード（Mac）：1〜5 見せ方（オン＋対象／対象に切り替え／対象ならオフ）／C 中心の追従・固定／R 中央に戻す／F 全画面／D デモ音／M 入力／A 調整の小窓／Esc 閉じる／H 操作パネル／↑↓ 感度（対象の見せ方）
 addEventListener('keydown',e=>{
