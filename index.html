@@ -126,7 +126,14 @@ let uiT;function pokeUI(){$('ui').classList.remove('hide');clearTimeout(uiT);uiT
 addEventListener('pointerdown',pokeUI);addEventListener('pointermove',pokeUI);pokeUI();
 
 // 中心：追従オン＝対象の見せ方が指／マウスについていく。オフ＝その場で止まる。「中央に戻す」で対象を画面中央へ（追従はオフ）
-function aim(e){if(!follow||e.target.closest('#ui'))return;if(e.pointerType!=='mouse'&&e.type==='pointermove'&&!e.buttons&&e.pressure===0)return;const t=target();if(!t||t==='flow')return;cfg[t].x=e.clientX/innerWidth;cfg[t].y=e.clientY/innerHeight;saveSoon()}
+// マウスも指と同じ：クリックした所へ移し、押したままドラッグしている間だけついてくる（離すとその場に止まる）
+let drag=false;
+function aim(e){
+  if(e.type==='pointerdown'){drag=!e.target.closest('#ui')}
+  if(!follow||!drag||e.target.closest('#ui')&&e.type==='pointerdown')return;
+  if(e.type==='pointermove'&&!e.buttons){drag=false;return}
+  const t=target();if(!t||t==='flow')return;cfg[t].x=e.clientX/innerWidth;cfg[t].y=e.clientY/innerHeight;saveSoon()}
+addEventListener('pointerup',()=>drag=false);addEventListener('pointercancel',()=>drag=false);
 addEventListener('pointermove',aim);addEventListener('pointerdown',aim);
 function setFollow(v){follow=v;$('bFollow').classList.toggle('on',v);$('bFollow').textContent=v?'中心を追従':'中心を固定中'}
 $('bFollow').onclick=()=>setFollow(!follow);
