@@ -14,7 +14,12 @@
   canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   #ui{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:10px;align-items:center;
       background:linear-gradient(transparent,rgba(0,0,0,.75) 40%);transition:opacity .6s}
+  #ui{flex-direction:column;align-items:stretch}
   #ui.hide{opacity:0;pointer-events:none}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  canvas.fg{mix-blend-mode:screen}
+  #modes button.tgt{box-shadow:0 0 0 2px rgba(255,220,120,.8)}
+  #tName{color:#fd8;font-size:14px;white-space:nowrap}
   button,select,label.file{background:rgba(255,255,255,.08);color:#eee;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:9px 14px;font-size:15px;white-space:nowrap}
   button.on{background:rgba(120,200,255,.25);border-color:rgba(120,200,255,.6)}
   input[type=range]{width:120px;accent-color:#7cf}
@@ -25,30 +30,51 @@
 </style>
 </head>
 <body>
-<canvas id="bg"></canvas><canvas id="c"></canvas>
+<canvas id="cv-flow"></canvas><canvas id="cv-ring" class="fg"></canvas><canvas id="cv-bars" class="fg"></canvas><canvas id="cv-orbit" class="fg"></canvas>
 <div id="msg"><b>Schumann Visualizer</b><br>下の「マイク／入力」で開始<br><small>入力がなくても「デモ音」で動作確認できます</small></div>
 <div id="ui">
-  <div class="grp">
-    <button id="bMic">マイク／入力</button>
-    <select id="dev" style="display:none"></select>
-    <button id="bDemo">デモ音</button>
-    <label class="file">音声ファイル<input id="file" type="file" accept="audio/*"></label>
+  <div class="row">
+    <div class="grp">
+      <button id="bMic">マイク／入力</button>
+      <select id="dev" style="display:none"></select>
+      <button id="bDemo">デモ音</button>
+      <label class="file">音声ファイル<input id="file" type="file" accept="audio/*"></label>
+    </div>
+    <div class="grp" id="modes"></div>
+    <div class="grp">
+      <button id="bFollow" class="on">中心を追従</button>
+      <button id="bCenter">中央に戻す</button>
+      <button id="bFull">全画面</button>
+    </div>
   </div>
-  <div class="grp" id="modes"></div>
-  <div class="grp">感度<input id="gain" type="range" min="0.2" max="8" step="0.1" value="1.5"></div>
-  <div class="grp">残像<input id="trail" type="range" min="0" max="0.97" step="0.01" value="0.82"></div>
-  <button id="bFollow" class="on">中心を追従</button>
-  <button id="bFull">全画面</button>
+  <div class="row" id="tune">
+    <span id="tName"></span>
+    <div class="grp" data-p="gain">感度<input type="range" min="0.2" max="8" step="0.1"></div>
+    <div class="grp" data-p="trail">残像<input type="range" min="0" max="0.97" step="0.01"></div>
+    <div class="grp" data-p="hue">色<input type="range" min="-180" max="180" step="1"></div>
+    <div class="grp" data-p="size">大きさ<input type="range" min="0.3" max="2.5" step="0.05"></div>
+    <div class="grp" data-p="rot">回転<input type="range" min="-180" max="180" step="1"></div>
+    <button id="bReset">初期値</button>
+  </div>
 </div>
 <script>
-const cv=document.getElementById('c'),g=cv.getContext('2d'),bgc=document.getElementById('bg'),bg=bgc.getContext('2d');
+const $=id=>document.getElementById(id);
+const MODES=[['ring','リング'],['bars','スペクトル'],['orbit','位相'],['flow','流れ']];
+const NAME=Object.fromEntries(MODES);
+// 見せ方ごとの調整値。回転は1秒あたりの角度（0で止まる、マイナスで逆回り）
+const DEF={gain:1.5,trail:0.82,hue:0,size:1,rot:0};
+const HIDE={flow:['trail','rot']};   // 流れ（背景）には残像・回転なし。大きさ＝表示する周波数の範囲
+let cfg={};MODES.forEach(([k])=>cfg[k]={...DEF});
+try{const sv=JSON.parse(localStorage.getItem('sv-cfg')||'null');if(sv)for(const k in cfg)Object.assign(cfg[k],sv[k]||{})}catch(e){}
+function save(){try{localStorage.setItem('sv-cfg',JSON.stringify(cfg))}catch(e){}}
+
+const C={},X={};MODES.forEach(([k])=>{C[k]=$('cv-'+k);X[k]=C[k].getContext('2d')});
 let W,H,DPR;
-function resize(){DPR=Math.min(devicePixelRatio||1,2);W=cv.width=bgc.width=innerWidth*DPR;H=cv.height=bgc.height=innerHeight*DPR;px=tx=W/2;py=ty=H/2}
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth*DPR;H=innerHeight*DPR;for(const k in C){C[k].width=W;C[k].height=H}px=tx=W/2;py=ty=H/2}
 let px=0,py=0,tx=0,ty=0,follow=true;
 addEventListener('resize',resize);resize();
 
 let ac,an,src,demoNodes=[],tbuf,fbuf,mediaEl;
-const $=id=>document.getElementById(id);
 function ensureCtx(){
   if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();an=ac.createAnalyser();an.fftSize=4096;an.smoothingTimeConstant=0.8;
     tbuf=new Float32Array(an.fftSize);fbuf=new Uint8Array(an.frequencyBinCount)}
@@ -96,78 +122,105 @@ function hideMsg(){$('msg').style.display='none'}
 // UIは操作がないと消える。画面タップで再表示
 let uiT;function pokeUI(){$('ui').classList.remove('hide');clearTimeout(uiT);uiT=setTimeout(()=>{if(src)$('ui').classList.add('hide')},4000)}
 addEventListener('pointerdown',pokeUI);addEventListener('pointermove',pokeUI);pokeUI();
+
+// 中心：追従オン＝指／マウスについていく。オフ＝その場で止まる。「中央に戻す」で画面中央へ（追従はオフ）
 function aim(e){if(!follow||e.target.closest('#ui'))return;if(e.pointerType!=='mouse'&&e.type==='pointermove'&&!e.buttons&&e.pressure===0)return;tx=e.clientX*DPR;ty=e.clientY*DPR}
 addEventListener('pointermove',aim);addEventListener('pointerdown',aim);
-$('bFollow').onclick=()=>{follow=!follow;$('bFollow').classList.toggle('on',follow);if(!follow){tx=W/2;ty=H/2}};
+function setFollow(v){follow=v;$('bFollow').classList.toggle('on',v);$('bFollow').textContent=v?'中心を追従':'中心を固定中'}
+$('bFollow').onclick=()=>setFollow(!follow);
+$('bCenter').onclick=()=>{setFollow(false);tx=W/2;ty=H/2};
 
-const MODES=[['ring','リング'],['bars','スペクトル'],['orbit','位相'],['flow','流れ']];
-const on=new Set(['ring']);
-MODES.forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l;b.onclick=()=>{on.has(k)?on.delete(k):on.add(k);if(k==='flow')bg.clearRect(0,0,W,H);upd()};b.dataset.k=k;$('modes').appendChild(b)});
-function upd(){[...$('modes').children].forEach(b=>b.classList.toggle('on',on.has(b.dataset.k)));bgc.style.opacity=on.size>1?0.5:1}  // 重ねるときは「流れ」を背景として暗めにupd();
+// 見せ方：オンにした順を覚え、最後にオンにしたものをスライダーの対象にする
+let order=['ring'];
+const target=()=>order[order.length-1];
+MODES.forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l;b.dataset.k=k;
+  b.onclick=()=>{if(order.includes(k)){order=order.filter(m=>m!==k)}else{order.push(k)}X[k].clearRect(0,0,W,H);upd()};$('modes').appendChild(b)});
+function upd(){
+  [...$('modes').children].forEach(b=>{b.classList.toggle('on',order.includes(b.dataset.k));b.classList.toggle('tgt',b.dataset.k===target())});
+  C.flow.style.opacity=order.length>1?0.5:1;   // 重ねるときは「流れ」を背景として暗めに
+  const t=target();$('tune').style.display=t?'':'none';if(!t)return;
+  $('tName').textContent=NAME[t]+'の調整';
+  document.querySelectorAll('#tune [data-p]').forEach(d=>{const p=d.dataset.p;d.style.display=(HIDE[t]||[]).includes(p)?'none':'';d.querySelector('input').value=cfg[t][p]});
+}
+document.querySelectorAll('#tune [data-p]').forEach(d=>d.querySelector('input').addEventListener('input',e=>{const t=target();if(!t)return;cfg[t][d.dataset.p]=+e.target.value;save()}));
+$('bReset').onclick=()=>{const t=target();if(!t)return;cfg[t]={...DEF};save();upd()};
+upd();
 
-let hue=200,lvl=0,t0=performance.now();
+let hue=200,lvlRaw=0,last=performance.now();const ang={ring:0,bars:0,orbit:0};
 function frame(now){
   requestAnimationFrame(frame);
-  const gain=+$('gain').value,trail=+$('trail').value;
-  if(an){an.getFloatTimeDomainData(tbuf);an.getByteFrequencyData(fbuf)}else{tbuf&&tbuf.fill(0)}
-  // 音量（RMS）
-  let rms=0;if(tbuf){for(let i=0;i<tbuf.length;i++)rms+=tbuf[i]*tbuf[i];rms=Math.sqrt(rms/tbuf.length)}
-  lvl+= (Math.min(1,rms*gain*4)-lvl)*0.15;
-  // 重心周波数で色相を決める
-  let num=0,den=0;if(fbuf)for(let i=2;i<fbuf.length/4;i++){num+=i*fbuf[i];den+=fbuf[i]}
-  const cen=den?num/den:20;hue+=((180+Math.min(160,cen*1.2))-hue)*0.03;
-  g.globalCompositeOperation='destination-out';g.fillStyle=`rgba(0,0,0,${1-trail})`;g.fillRect(0,0,W,H);  // 残像：透明に向けて薄める
-  px+=(tx-px)*0.12;py+=(ty-py)*0.12;
-  g.globalCompositeOperation='lighter';
-  const cx=px,cy=py,R=Math.min(W,H)*0.28;
+  const dt=Math.min(0.1,(now-last)/1000);last=now;
+  if(an){an.getFloatTimeDomainData(tbuf);an.getByteFrequencyData(fbuf)}
   if(!tbuf)return;
-  if(on.has('ring')){
-    const N=720,step=Math.floor(tbuf.length/N);
+  // 音量（RMS）と重心周波数による色相（全体共通）
+  let rms=0;for(let i=0;i<tbuf.length;i++)rms+=tbuf[i]*tbuf[i];rms=Math.sqrt(rms/tbuf.length);
+  lvlRaw+=(rms*4-lvlRaw)*0.15;
+  let num=0,den=0;for(let i=2;i<fbuf.length/4;i++){num+=i*fbuf[i];den+=fbuf[i]}
+  const cen=den?num/den:20;hue+=((180+Math.min(160,cen*1.2))-hue)*0.03;
+  px+=(tx-px)*0.12;py+=(ty-py)*0.12;
+  for(const k of ['ring','bars','orbit']){
+    const g=X[k],s=cfg[k];
+    g.setTransform(1,0,0,1,0,0);
+    g.globalCompositeOperation='destination-out';g.fillStyle=`rgba(0,0,0,${1-s.trail})`;g.fillRect(0,0,W,H);  // 残像：透明に向けて薄める
+    if(!order.includes(k))continue;
+    ang[k]+=s.rot*Math.PI/180*dt;
+    g.globalCompositeOperation='lighter';g.translate(px,py);g.rotate(ang[k]);
+    DRAW[k](g,s,Math.min(1,lvlRaw*s.gain),hue+s.hue);
+  }
+  if(order.includes('flow'))drawFlow(X.flow,cfg.flow,hue+cfg.flow.hue);
+}
+const DRAW={
+  ring(g,s,lvl,h){
+    const R=Math.min(W,H)*0.28*s.size,N=720,step=Math.floor(tbuf.length/N);
     for(let pass=0;pass<2;pass++){
       g.beginPath();
-      for(let i=0;i<=N;i++){const a=i/N*Math.PI*2-Math.PI/2;const v=tbuf[(i%N)*step]*gain;const r=R*(1+lvl*0.3)+v*R*0.9;
-        const x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;i?g.lineTo(x,y):g.moveTo(x,y)}
-      g.strokeStyle=`hsla(${hue+pass*40},90%,${55+lvl*25}%,${pass?0.35:0.9})`;g.lineWidth=(pass?10:2.2)*DPR;g.shadowBlur=0;g.stroke();
+      for(let i=0;i<=N;i++){const a=i/N*Math.PI*2-Math.PI/2;const v=tbuf[(i%N)*step]*s.gain;const r=R*(1+lvl*0.3)+v*R*0.9;
+        const x=Math.cos(a)*r,y=Math.sin(a)*r;i?g.lineTo(x,y):g.moveTo(x,y)}
+      g.strokeStyle=`hsla(${h+pass*40},90%,${55+lvl*25}%,${pass?0.35:0.9})`;g.lineWidth=(pass?10:2.2)*DPR;g.stroke();
     }
-    const gr=g.createRadialGradient(cx,cy,0,cx,cy,R*0.9);gr.addColorStop(0,`hsla(${hue},90%,60%,${0.25*lvl})`);gr.addColorStop(1,'transparent');g.fillStyle=gr;g.fillRect(0,0,W,H);
-  }
-  if(on.has('bars')){
-    const N=96,bw=W/N/2,maxBin=fbuf.length*0.35;
+    const gr=g.createRadialGradient(0,0,0,0,0,R*0.9);gr.addColorStop(0,`hsla(${h},90%,60%,${0.25*lvl})`);gr.addColorStop(1,'transparent');
+    g.fillStyle=gr;g.beginPath();g.arc(0,0,R*0.9,0,Math.PI*2);g.fill();
+  },
+  bars(g,s,lvl,h){
+    const N=96,bw=W/N/2*s.size,maxBin=fbuf.length*0.35;
     for(let i=0;i<N;i++){
       const b0=Math.floor(Math.pow(i/N,2)*maxBin)+1,b1=Math.max(b0+1,Math.floor(Math.pow((i+1)/N,2)*maxBin)+1);
-      let m=0;for(let k=b0;k<b1;k++)m=Math.max(m,fbuf[k]);const h=Math.pow(m/255,1.4)*H*0.45*Math.min(2,gain/1.5);
-      g.fillStyle=`hsla(${hue+i*1.5},85%,${45+m/8}%,0.85)`;
-      const xL=cx-(i+1)*bw,xR=cx+i*bw;g.fillRect(xL,cy-h,bw*0.8,h*2);g.fillRect(xR,cy-h,bw*0.8,h*2);
+      let m=0;for(let k=b0;k<b1;k++)m=Math.max(m,fbuf[k]);const hh=Math.pow(m/255,1.4)*H*0.45*Math.min(2,s.gain/1.5)*s.size;
+      g.fillStyle=`hsla(${h+i*1.5},85%,${45+m/8}%,0.85)`;
+      g.fillRect(-(i+1)*bw,-hh,bw*0.8,hh*2);g.fillRect(i*bw,-hh,bw*0.8,hh*2);
     }
-  }
-  if(on.has('orbit')){
+  },
+  orbit(g,s,lvl,h){
     // 信号と少し遅らせた信号をX/Yに（ドローンだと渦や花の形になる）
-    const d=Math.floor(ac?ac.sampleRate/440:100),N=Math.min(2048,tbuf.length-d);
+    const R=Math.min(W,H)*0.28*1.6*s.size,d=Math.floor(ac?ac.sampleRate/440:100),N=Math.min(2048,tbuf.length-d);
     g.beginPath();
-    for(let i=0;i<N;i++){const x=cx+tbuf[i]*gain*R*1.6,y=cy-tbuf[i+d]*gain*R*1.6;i?g.lineTo(x,y):g.moveTo(x,y)}
-    g.strokeStyle=`hsla(${hue},95%,${55+lvl*20}%,0.55)`;g.lineWidth=1.6*DPR;g.stroke();
+    for(let i=0;i<N;i++){const x=tbuf[i]*s.gain*R,y=-tbuf[i+d]*s.gain*R;i?g.lineTo(x,y):g.moveTo(x,y)}
+    g.strokeStyle=`hsla(${h},95%,${55+lvl*20}%,0.55)`;g.lineWidth=1.6*DPR;g.stroke();
   }
-  if(on.has('flow')){
-    // 右から左に流れるスペクトログラム（周波数は対数）
-    bg.globalCompositeOperation='copy';bg.drawImage(bgc,-3*DPR,0);bg.globalCompositeOperation='source-over';
-    const x=W-3*DPR,maxBin=fbuf.length*0.5,rows=Math.floor(H/(2*DPR));
-    for(let r=0;r<rows;r++){
-      const f=Math.pow(maxBin,(r/rows))|0,v=fbuf[Math.min(fbuf.length-1,f)]/255*Math.min(2,gain/1.5);
-      bg.fillStyle=`hsl(${hue-120+v*160},90%,${Math.min(70,v*65)}%)`;bg.fillRect(x,H-(r+1)*2*DPR,3*DPR,2*DPR);
-    }
+};
+function drawFlow(bg,s,h){
+  // 右から左に流れるスペクトログラム（周波数は対数）。大きさ＝表示する周波数の上限（小さいほど低音を拡大）
+  bg.globalCompositeOperation='copy';bg.drawImage(C.flow,-3*DPR,0);bg.globalCompositeOperation='source-over';
+  const x=W-3*DPR,maxBin=fbuf.length*Math.min(1,0.5*s.size),rows=Math.floor(H/(2*DPR));
+  for(let r=0;r<rows;r++){
+    const f=Math.pow(maxBin,(r/rows))|0,v=fbuf[Math.min(fbuf.length-1,f)]/255*Math.min(2,s.gain/1.5);
+    bg.fillStyle=`hsl(${h-120+v*160},90%,${Math.min(70,v*65)}%)`;bg.fillRect(x,H-(r+1)*2*DPR,3*DPR,2*DPR);
   }
 }
 requestAnimationFrame(frame);
-// キーボード（Mac）：1〜4 見せ方を重ねる（押すたびオン／オフ）／C 中心の追従／F 全画面／D デモ音／M 入力／H 操作パネルを隠す／↑↓ 感度
+// キーボード（Mac）：1〜4 見せ方を重ねる（押すたびオン／オフ）／C 中心の追従・固定／R 中央に戻す／F 全画面／D デモ音／M 入力／H 操作パネル／↑↓ 感度（対象の見せ方）
 addEventListener('keydown',e=>{
+  if(e.target.tagName==='SELECT')return;
   const k=e.key.toLowerCase();
   if('1234'.includes(k)&&k.length===1){$('modes').children[+k-1].click()}
   else if(k==='f')$('bFull').click();
   else if(k==='c')$('bFollow').click();
+  else if(k==='r')$('bCenter').click();
   else if(k==='d')$('bDemo').click();
   else if(k==='m')$('bMic').click();
   else if(k==='h'){clearTimeout(uiT);$('ui').classList.toggle('hide')}
-  else if(k==='arrowup'||k==='arrowdown'){const r=$('gain');r.value=+r.value+(k==='arrowup'?0.2:-0.2)}
+  else if(k==='arrowup'||k==='arrowdown'){const t=target();if(!t)return;e.preventDefault();
+    cfg[t].gain=Math.max(0.2,Math.min(8,+(cfg[t].gain+(k==='arrowup'?0.2:-0.2)).toFixed(1)));save();upd()}
 });
 </script>
 </body>
