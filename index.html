@@ -87,7 +87,7 @@
 </style>
 </head>
 <body>
-<canvas id="cv-flow"></canvas><canvas id="cv-ring" class="fg"></canvas><canvas id="cv-bars" class="fg"></canvas><canvas id="cv-orbit" class="fg"></canvas><canvas id="cv-wave" class="fg"></canvas>
+<canvas id="cv-flow"></canvas><canvas id="cv-ring" class="fg"></canvas><canvas id="cv-bars" class="fg"></canvas><canvas id="cv-orbit" class="fg"></canvas><canvas id="cv-wave" class="fg"></canvas><canvas id="cv-text" class="fg"></canvas>
 <div id="msg"><b>Schumai</b><br>Tap <b style="font-size:inherit">Input</b> to start<br><small>No source? Try <b style="font-size:inherit">Demo</b></small><div class="cr">© 2026 Studio T2R0</div></div>
 <div id="ui">
   <div id="adj" hidden>
@@ -128,12 +128,12 @@
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const MODES=[['ring','Ring'],['bars','Spectrum'],['orbit','Phase'],['flow','Flow'],['wave','Scope']];
+const MODES=[['ring','Ring'],['bars','Spectrum'],['orbit','Phase'],['flow','Flow'],['wave','Scope'],['text','Text']];
 const NAME=Object.fromEntries(MODES);
 // 見せ方ごとの調整値。回転は1秒あたりの角度（0で止まる、マイナスで逆回り）
 const DEF={gain:1.5,trail:0.82,hue:0,size:1,rot:0,bri:1,x:0.5,y:0.5};   // x,y＝中心の位置（画面に対する割合）
 const HIDE={flow:['trail','rot']};   // 流れ（背景）には残像・回転なし。大きさ＝表示する周波数の範囲
-const DEFM={wave:{trail:0}};   // オシロは流れる線なので残像なしが基本
+const DEFM={wave:{trail:0},text:{trail:0.5}};   // オシロは流れる線なので残像なしが基本
 const def=k=>({...DEF,...(DEFM[k]||{})});
 let cfg={};MODES.forEach(([k])=>cfg[k]=def(k));
 try{const sv=JSON.parse(localStorage.getItem('sv-cfg')||'null');if(sv)for(const k in cfg)Object.assign(cfg[k],sv[k]||{})}catch(e){}
@@ -218,7 +218,7 @@ const target=()=>order[order.length-1];
 MODES.forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l;b.dataset.k=k;
   b.onclick=()=>{
     // オフ→オンにして対象に／オンだが対象でない→対象にするだけ（消さない）／対象（金枠）→オフ
-    if(!order.includes(k)){order.push(k);X[k].clearRect(0,0,W,H);if(k==='wave')waveHist.length=0}
+    if(!order.includes(k)){order.push(k);X[k].clearRect(0,0,W,H);if(k==='wave')waveHist.length=0;if(k==='text')words=[]}
     else if(k!==target()){order=order.filter(m=>m!==k);order.push(k)}
     else{order.pop();X[k].clearRect(0,0,W,H)}
     upd()};$('modes').appendChild(b)});
@@ -247,7 +247,7 @@ function setP(i){const t=i.parentNode,p=(i.value-i.min)/(i.max-i.min)*100;let lo
 $('bReset').onclick=()=>{const t=target();if(!t)return;cfg[t]=def(t);if(t in ang)ang[t]=0;save();upd()};
 upd();applyBri();
 
-let hueTick=0,hue=200,lvlRaw=0,last=performance.now();const ang={ring:0,bars:0,orbit:0,wave:0};
+let hueTick=0,hue=200,lvlRaw=0,last=performance.now();const ang={ring:0,bars:0,orbit:0,wave:0,text:0},cleaned={};
 const waveHist=[];   // オシロ：1コマごとに波形の点を数個ずつためる（右から左へ流れる）
 function frame(now){
   requestAnimationFrame(frame);
@@ -259,22 +259,67 @@ function frame(now){
   let rms=0;for(let i=0;i<tbuf.length;i++)rms+=tbuf[i]*tbuf[i];rms=Math.sqrt(rms/tbuf.length);
   lvlRaw+=(rms*4-lvlRaw)*0.15;
   let num=0,den=0;for(let i=2;i<fbuf.length/4;i++){num+=i*fbuf[i];den+=fbuf[i]}
-  const cen=den?num/den:20;hue+=((180+Math.min(160,cen*1.2))-hue)*0.03;
+  const cen=den?num/den:20;
+  // Text 用：音の特徴（大きさの変化、立ち上がり、ゆらぎ、重心の周波数）
+  {const f=lvlRaw-feat.prev;feat.prev=lvlRaw;feat.flux=f;feat.avg+=(lvlRaw-feat.avg)*0.02;feat.var+=((lvlRaw-feat.avg)**2-feat.var)*0.02;feat.hz=cen*((ac?ac.sampleRate:SR)/4096)}
+  hue+=((180+Math.min(160,cen*1.2))-hue)*0.03;
   if(!$('adj').hidden){const t=target(),lv=t?Math.min(1,lvlRaw*cfg[t].gain):0,el=$('adj').querySelector('.lv');el.style.width=(lv*100)+'%';el.style.background=lv>=0.99?'#e5484d':lv>0.75?'#ef9f27':'#3c9'}
   if(!$('adj').hidden&&(++hueTick%20===0)){const st=[];for(let i=0;i<=12;i++)st.push(`hsl(${hue-180+i*30},85%,55%)`);$('adj').querySelector('.trk.hue').style.setProperty('--hues',`linear-gradient(90deg,${st.join(',')})`)}
   for(const k in P){P[k].x+=(cfg[k].x*W-P[k].x)*0.12;P[k].y+=(cfg[k].y*H-P[k].y)*0.12}
-  for(const k of ['ring','bars','orbit','wave']){
+  for(const k of ['ring','bars','orbit','wave','text']){
     const g=X[k],s=cfg[k];
     g.setTransform(1,0,0,1,0,0);
+    // オフの見せ方は一度だけ完全に消す（薄めるだけだと、端数が薄い影として残るため）
+    if(!order.includes(k)){if(!cleaned[k]){g.clearRect(0,0,W,H);cleaned[k]=true}continue}
+    cleaned[k]=false;
     g.globalCompositeOperation='destination-out';g.fillStyle=`rgba(0,0,0,${1-s.trail})`;g.fillRect(0,0,W,H);  // 残像：透明に向けて薄める
-    if(!order.includes(k))continue;
     ang[k]+=s.rot*Math.PI/180*dt;
     g.globalCompositeOperation='lighter';g.translate(P[k].x,P[k].y);g.rotate(ang[k]);   // 回転を0にすると、その角度で止まる
     DRAW[k](g,s,Math.min(1,lvlRaw*s.gain),hue+s.hue);
   }
   if(order.includes('flow'))drawFlow(X.flow,cfg.flow,hue+cfg.flow.hue);
 }
+// ── Text：音から連想する言葉を、10言語からランダムに表示 ──
+// 並び：日本語, 中国語, ロシア語, タイ語, 韓国語, ドイツ語, 英語, イタリア語, フランス語, スペイン語
+const WORDS={
+  low:[['大地','大地','Земля','แผ่นดิน','대지','Erde','Earth','Terra','Terre','Tierra'],['海','海洋','Океан','มหาสมุทร','바다','Ozean','Ocean','Oceano','Océan','Océano'],['深淵','深渊','Бездна','ห้วงลึก','심연','Tiefe','Abyss','Abisso','Abîme','Abismo'],['山','山','Гора','ภูเขา','산','Berg','Mountain','Montagna','Montagne','Montaña'],['夜','夜','Ночь','กลางคืน','밤','Nacht','Night','Notte','Nuit','Noche']],
+  high:[['光','光','Свет','แสง','빛','Licht','Light','Luce','Lumière','Luz'],['星','星星','Звезда','ดาว','별','Stern','Star','Stella','Étoile','Estrella'],['空','天空','Небо','ท้องฟ้า','하늘','Himmel','Sky','Cielo','Ciel','Cielo'],['水晶','水晶','Кристалл','คริสตัล','수정','Kristall','Crystal','Cristallo','Cristal','Cristal'],['鳥','鸟','Птица','นก','새','Vogel','Bird','Uccello','Oiseau','Pájaro']],
+  loud:[['雷','雷','Гром','ฟ้าร้อง','천둥','Donner','Thunder','Tuono','Tonnerre','Trueno'],['嵐','风暴','Буря','พายุ','폭풍','Sturm','Storm','Tempesta','Tempête','Tormenta'],['炎','火焰','Огонь','ไฟ','불꽃','Feuer','Fire','Fuoco','Feu','Fuego'],['閃光','闪光','Вспышка','แสงวาบ','섬광','Blitz','Flash','Lampo','Éclair','Destello']],
+  quiet:[['静寂','寂静','Тишина','ความเงียบ','고요','Stille','Silence','Silenzio','Silence','Silencio'],['息','呼吸','Дыхание','ลมหายใจ','숨결','Atem','Breath','Respiro','Souffle','Aliento'],['夢','梦','Сон','ความฝัน','꿈','Traum','Dream','Sogno','Rêve','Sueño'],['雪','雪','Снег','หิมะ','눈','Schnee','Snow','Neve','Neige','Nieve'],['月','月亮','Луна','พระจันทร์','달','Mond','Moon','Luna','Lune','Luna']],
+  drone:[['共鳴','共鸣','Резонанс','การสั่นพ้อง','공명','Resonanz','Resonance','Risonanza','Résonance','Resonancia'],['永遠','永恒','Вечность','นิรันดร์','영원','Ewigkeit','Eternity','Eternità','Éternité','Eternidad'],['宇宙','宇宙','Вселенная','จักรวาล','우주','Universum','Universe','Universo','Univers','Universo'],['波','波浪','Волна','คลื่น','파동','Welle','Wave','Onda','Onde','Onda'],['風','风','Ветер','ลม','바람','Wind','Wind','Vento','Vent','Viento']],
+  rhythm:[['鼓動','心跳','Сердцебиение','หัวใจเต้น','고동','Herzschlag','Heartbeat','Battito','Battement','Latido'],['雨','雨','Дождь','ฝน','비','Regen','Rain','Pioggia','Pluie','Lluvia'],['踊り','舞蹈','Танец','การเต้นรำ','춤','Tanz','Dance','Danza','Danse','Danza'],['川','河流','Река','แม่น้ำ','강','Fluss','River','Fiume','Rivière','Río']]};
+// 言語ごとのフォント（日本語は IPA ゴシックを優先。ほかの文字を IPA ゴシックで出すと字間が全角幅に広がるため分ける）
+const LATIN='-apple-system,"Helvetica Neue",Arial,sans-serif';
+const FONTS=['"IPAGothic","IPAexGothic","Hiragino Sans",sans-serif','"PingFang SC","Hiragino Sans GB",sans-serif',LATIN,'"Thonburi",sans-serif','"Apple SD Gothic Neo",sans-serif',LATIN,LATIN,LATIN,LATIN,LATIN];
+const feat={prev:0,flux:0,avg:0,var:0,hz:200,onsets:[]};
+let words=[],lastWord=0;
+function pickWord(L){
+  const now=performance.now()/1000;feat.onsets=feat.onsets.filter(t=>now-t<4);
+  const w={low:feat.hz<350?2:0.5,high:feat.hz>1200?2:0.4,loud:L>0.6?2.5:0.2,quiet:L<0.2?2.5:0.3,drone:feat.var<0.0005?2:0.5,rhythm:feat.onsets.length>2?2:0.3};
+  let r=Math.random()*Object.values(w).reduce((a,b)=>a+b,0),cat='drone';
+  for(const k in w){r-=w[k];if(r<=0){cat=k;break}}
+  const list=WORDS[cat],c=list.at(Math.floor(Math.random()*list.length)),li=Math.floor(Math.random()*c.length);return {txt:c.at(li),font:FONTS.at(li)};
+}
 const DRAW={
+  text(g,s,lvl,h){
+    const now=performance.now()/1000,dt=Math.min(0.1,now-(this.t||now));this.t=now;
+    const onset=feat.flux>0.06*1.5/s.gain&&lvl>0.05;if(onset)feat.onsets.push(now);
+    const gap=onset?0.6:2.6,R0=Math.min(W,H)*0.32*s.size;
+    if(now-lastWord>gap&&words.length<7&&(onset||lvl>0.02)){
+      lastWord=now;const fs=(24+30*lvl)*s.size*DPR;let x=0,y=0;
+      for(let i=0;i<10;i++){const a=Math.random()*Math.PI*2,rr=Math.sqrt(Math.random())*R0;x=Math.cos(a)*rr;y=Math.sin(a)*rr;if(words.every(w=>Math.hypot(w.x-x,w.y-y)>w.fs*1.6))break}
+      words.push({...pickWord(lvl),x,y,fs,t0:now,life:3+Math.random()*2.5,r:(Math.random()-0.5)*0.3,dh:(Math.random()-0.5)*60,vx:(Math.random()-0.5)*12*DPR,vy:(Math.random()-0.5)*12*DPR});
+    }
+    words=words.filter(w=>now-w.t0<w.life);
+    g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
+    for(const w of words){
+      const u=(now-w.t0)/w.life,al=u<0.12?u/0.12:u>0.7?(1-u)/0.3:1;w.x+=w.vx*dt;w.y+=w.vy*dt;
+      g.save();g.translate(w.x,w.y);g.rotate(w.r);g.font=`600 ${w.fs}px ${w.font}`;
+      g.globalAlpha=al*0.3;g.lineWidth=6*DPR;g.strokeStyle=`hsl(${h+w.dh},90%,55%)`;g.strokeText(w.txt,0,0);
+      g.globalAlpha=al;g.fillStyle=`hsl(${h+w.dh},90%,${70+lvl*20}%)`;g.fillText(w.txt,0,0);g.restore();
+    }
+    g.globalAlpha=1;
+  },
   ring(g,s,lvl,h){
     const R=Math.min(W,H)*0.28*s.size,N=720,step=Math.floor(tbuf.length/N);
     for(let pass=0;pass<2;pass++){
@@ -347,14 +392,15 @@ const STEPS=[
   {on:['bars','wave','ring'],p:'trail',a:0.82,b:0.3,ping:true,c:'Trail: afterimage'},
   {on:['ring','bars','wave'],p:'pos',c:'Drag to move each view'},
   {on:['orbit'],p:'gain',a:1.5,b:3.2,ping:true,c:'Sensitivity'},
-  {on:['orbit','flow'],p:'size',a:1,b:0.4,c:'Flow: background spectrum'}];
+  {on:['orbit','flow'],p:'size',a:1,b:0.4,c:'Flow: background spectrum'},
+  {on:['text'],p:'size',a:1,b:1.5,ping:true,c:'Text: words the sound suggests'}];
 const STEP_T=3.6;
 function attSet(t,p,v){cfg[t][p]=v;const d=document.querySelector('#adj [data-p='+p+']');if(d&&t===target()){const i=d.querySelector('input');i.value=v;setP(i)}if(p==='bri')applyBri()}
 function attTick(now){
   const el=Math.max(0,(now-attT0)/1000),i=Math.floor(el/STEP_T)%STEPS.length,u=(el%STEP_T)/STEP_T,st=STEPS[i],e=u<.5?2*u*u:1-2*(1-u)*(1-u);
   if(i!==attStep){
     if(i===0){MODES.forEach(([k])=>cfg[k]=def(k));for(const k in ang)ang[k]=0;applyBri()}
-    attStep=i;for(const k of st.on)if(!order.includes(k)){X[k].clearRect(0,0,W,H);if(k==='wave')waveHist.length=0}
+    attStep=i;for(const k of st.on)if(!order.includes(k)){X[k].clearRect(0,0,W,H);if(k==='wave')waveHist.length=0;if(k==='text')words=[]}
     MODES.forEach(([k])=>{if(!st.on.includes(k))X[k].clearRect(0,0,W,H)});
     order=[...st.on];upd();showAdj(true);
     document.querySelectorAll('#adj .sl').forEach(d=>d.classList.toggle('demo',d.dataset.p===st.p));
@@ -400,12 +446,12 @@ addEventListener('pointerdown',()=>{stopAttract();armIdle()},true);
 addEventListener('keydown',()=>{stopAttract();armIdle()},true);
 startAttract();
 requestAnimationFrame(frame);
-// キーボード（Mac）：1〜5 見せ方（オン＋対象／対象に切り替え／対象ならオフ）／C 中心の追従・固定／R 中央に戻す／F 全画面／D デモ音／M 入力／S 停止して開始画面へ／Shift+1〜5 プリセット呼び出し／A 調整の小窓／Esc 閉じる／H 操作パネル／↑↓ 感度（対象の見せ方）
+// キーボード（Mac）：1〜6 見せ方（オン＋対象／対象に切り替え／対象ならオフ）／C 中心の追従・固定／R 中央に戻す／F 全画面／D デモ音／M 入力／S 停止して開始画面へ／Shift+1〜5 プリセット呼び出し／A 調整の小窓／Esc 閉じる／H 操作パネル／↑↓ 感度（対象の見せ方）
 addEventListener('keydown',e=>{
   if(e.target.tagName==='SELECT')return;
   const k=e.key.toLowerCase();
   if(e.shiftKey&&/^Digit[1-5]$/.test(e.code)){loadPreset(+e.code.slice(5)-1)}
-  else if('12345'.includes(k)&&k.length===1){$('modes').children[+k-1].click()}
+  else if('123456'.includes(k)&&k.length===1){$('modes').children[+k-1].click()}
   else if(k==='f')$('bFull').click();
   else if(k==='c')$('bFollow').click();
   else if(k==='r')$('bCenter').click();
