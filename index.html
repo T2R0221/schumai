@@ -62,16 +62,18 @@ const $=id=>document.getElementById(id);
 const MODES=[['ring','リング'],['bars','スペクトル'],['orbit','位相'],['flow','流れ']];
 const NAME=Object.fromEntries(MODES);
 // 見せ方ごとの調整値。回転は1秒あたりの角度（0で止まる、マイナスで逆回り）
-const DEF={gain:1.5,trail:0.82,hue:0,size:1,rot:0};
+const DEF={gain:1.5,trail:0.82,hue:0,size:1,rot:0,x:0.5,y:0.5};   // x,y＝中心の位置（画面に対する割合）
 const HIDE={flow:['trail','rot']};   // 流れ（背景）には残像・回転なし。大きさ＝表示する周波数の範囲
 let cfg={};MODES.forEach(([k])=>cfg[k]={...DEF});
 try{const sv=JSON.parse(localStorage.getItem('sv-cfg')||'null');if(sv)for(const k in cfg)Object.assign(cfg[k],sv[k]||{})}catch(e){}
 function save(){try{localStorage.setItem('sv-cfg',JSON.stringify(cfg))}catch(e){}}
+let svT;function saveSoon(){clearTimeout(svT);svT=setTimeout(save,500)}
 
 const C={},X={};MODES.forEach(([k])=>{C[k]=$('cv-'+k);X[k]=C[k].getContext('2d')});
 let W,H,DPR;
-function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth*DPR;H=innerHeight*DPR;for(const k in C){C[k].width=W;C[k].height=H}px=tx=W/2;py=ty=H/2}
-let px=0,py=0,tx=0,ty=0,follow=true;
+// 中心は見せ方ごと。P＝いま描いている位置（なめらかに cfg の位置へ近づく）
+const P={};MODES.forEach(([k])=>P[k]={x:0,y:0});let follow=true;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth*DPR;H=innerHeight*DPR;for(const k in C){C[k].width=W;C[k].height=H}for(const k in P){P[k].x=cfg[k].x*W;P[k].y=cfg[k].y*H}}
 addEventListener('resize',resize);resize();
 
 let ac,an,src,demoNodes=[],tbuf,fbuf,mediaEl;
@@ -123,12 +125,12 @@ function hideMsg(){$('msg').style.display='none'}
 let uiT;function pokeUI(){$('ui').classList.remove('hide');clearTimeout(uiT);uiT=setTimeout(()=>{if(src)$('ui').classList.add('hide')},4000)}
 addEventListener('pointerdown',pokeUI);addEventListener('pointermove',pokeUI);pokeUI();
 
-// 中心：追従オン＝指／マウスについていく。オフ＝その場で止まる。「中央に戻す」で画面中央へ（追従はオフ）
-function aim(e){if(!follow||e.target.closest('#ui'))return;if(e.pointerType!=='mouse'&&e.type==='pointermove'&&!e.buttons&&e.pressure===0)return;tx=e.clientX*DPR;ty=e.clientY*DPR}
+// 中心：追従オン＝対象の見せ方が指／マウスについていく。オフ＝その場で止まる。「中央に戻す」で対象を画面中央へ（追従はオフ）
+function aim(e){if(!follow||e.target.closest('#ui'))return;if(e.pointerType!=='mouse'&&e.type==='pointermove'&&!e.buttons&&e.pressure===0)return;const t=target();if(!t||t==='flow')return;cfg[t].x=e.clientX/innerWidth;cfg[t].y=e.clientY/innerHeight;saveSoon()}
 addEventListener('pointermove',aim);addEventListener('pointerdown',aim);
 function setFollow(v){follow=v;$('bFollow').classList.toggle('on',v);$('bFollow').textContent=v?'中心を追従':'中心を固定中'}
 $('bFollow').onclick=()=>setFollow(!follow);
-$('bCenter').onclick=()=>{setFollow(false);tx=W/2;ty=H/2};
+$('bCenter').onclick=()=>{setFollow(false);const t=target();if(t){cfg[t].x=cfg[t].y=0.5;save()}};
 
 // 見せ方：オンにした順を覚え、最後にオンにしたものをスライダーの対象にする
 let order=['ring'];
@@ -143,7 +145,7 @@ function upd(){
   document.querySelectorAll('#tune [data-p]').forEach(d=>{const p=d.dataset.p;d.style.display=(HIDE[t]||[]).includes(p)?'none':'';d.querySelector('input').value=cfg[t][p]});
 }
 document.querySelectorAll('#tune [data-p]').forEach(d=>d.querySelector('input').addEventListener('input',e=>{const t=target();if(!t)return;cfg[t][d.dataset.p]=+e.target.value;save()}));
-$('bReset').onclick=()=>{const t=target();if(!t)return;cfg[t]={...DEF};save();upd()};
+$('bReset').onclick=()=>{const t=target();if(!t)return;cfg[t]={...DEF};if(t in ang)ang[t]=0;save();upd()};
 upd();
 
 let hue=200,lvlRaw=0,last=performance.now();const ang={ring:0,bars:0,orbit:0};
@@ -157,14 +159,14 @@ function frame(now){
   lvlRaw+=(rms*4-lvlRaw)*0.15;
   let num=0,den=0;for(let i=2;i<fbuf.length/4;i++){num+=i*fbuf[i];den+=fbuf[i]}
   const cen=den?num/den:20;hue+=((180+Math.min(160,cen*1.2))-hue)*0.03;
-  px+=(tx-px)*0.12;py+=(ty-py)*0.12;
+  for(const k in P){P[k].x+=(cfg[k].x*W-P[k].x)*0.12;P[k].y+=(cfg[k].y*H-P[k].y)*0.12}
   for(const k of ['ring','bars','orbit']){
     const g=X[k],s=cfg[k];
     g.setTransform(1,0,0,1,0,0);
     g.globalCompositeOperation='destination-out';g.fillStyle=`rgba(0,0,0,${1-s.trail})`;g.fillRect(0,0,W,H);  // 残像：透明に向けて薄める
     if(!order.includes(k))continue;
     ang[k]+=s.rot*Math.PI/180*dt;
-    g.globalCompositeOperation='lighter';g.translate(px,py);g.rotate(ang[k]);
+    g.globalCompositeOperation='lighter';g.translate(P[k].x,P[k].y);g.rotate(ang[k]);   // 回転を0にすると、その角度で止まる
     DRAW[k](g,s,Math.min(1,lvlRaw*s.gain),hue+s.hue);
   }
   if(order.includes('flow'))drawFlow(X.flow,cfg.flow,hue+cfg.flow.hue);
