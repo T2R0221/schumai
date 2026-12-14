@@ -34,7 +34,20 @@
   .sliders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px}
   .sl{display:flex;align-items:center;gap:8px;font-size:13px;white-space:nowrap}
   .sl span{width:78px;color:#ccd}
-  .sl input{flex:1;min-width:0;accent-color:#7cf}
+  /* スライダーの形：wedge＝左が太く右へ細くなる三角、hue＝色の帯、bri＝黒→白の帯。--p は今の位置（%） */
+  .trk{position:relative;flex:1;min-width:0;height:26px;--p:50%}
+  .trk::before{content:"";position:absolute;left:0;right:0;pointer-events:none}
+  .trk.wedge::before{top:2px;bottom:2px;clip-path:polygon(0 0,100% 50%,0 100%);
+    background:linear-gradient(90deg,rgba(120,200,255,.85) var(--p),rgba(255,255,255,.16) var(--p))}
+  .trk.hue::before{top:8px;bottom:8px;border-radius:5px;background:var(--hues,linear-gradient(90deg,red,yellow,lime,cyan,blue,magenta,red))}
+  .trk.bri::before{top:8px;bottom:8px;border-radius:5px;background:linear-gradient(90deg,#000,#fff);box-shadow:0 0 0 1px rgba(255,255,255,.2)}
+  .trk input{position:relative;width:100%;height:26px;margin:0;background:transparent;-webkit-appearance:none;appearance:none}
+  .trk input::-webkit-slider-runnable-track{background:transparent;height:26px}
+  .trk input::-moz-range-track{background:transparent}
+  .trk input::-webkit-slider-thumb{-webkit-appearance:none;width:8px;height:26px;border-radius:4px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 6px rgba(255,255,255,.6)}
+  .trk input::-moz-range-thumb{width:8px;height:26px;border:0;border-radius:4px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+  /* 2列のときは Brightness を Hue の真下に */
+  .sl[data-p=gain]{order:1}.sl[data-p=trail]{order:2}.sl[data-p=hue]{order:3}.sl[data-p=size]{order:4}.sl[data-p=bri]{order:5}.sl[data-p=rot]{order:6}
   #msg{position:fixed;top:35%;left:0;right:0;text-align:center;font-size:16px;line-height:1.8;padding:0 24px}
   #msg b{font-size:24px;font-weight:600;letter-spacing:.05em}
   input[type=file]{display:none}
@@ -47,7 +60,7 @@
     .sl span{width:70px;font-size:12px}
     #adj{padding:8px 10px 10px}
   }
-  @media (max-width:420px){.sliders{grid-template-columns:1fr}}
+  @media (max-width:420px){.sliders{grid-template-columns:1fr}.sl{order:0!important}}
 </style>
 </head>
 <body>
@@ -57,12 +70,12 @@
   <div id="adj" hidden>
     <div class="head"><span id="tName"></span><button id="bReset">Reset</button><button id="bClose">Done</button></div>
     <div class="sliders">
-      <label class="sl" data-p="gain"><span>Sensitivity</span><input type="range" min="0.2" max="8" step="0.1"></label>
-      <label class="sl" data-p="trail"><span>Trail</span><input type="range" min="0" max="0.97" step="0.01"></label>
-      <label class="sl" data-p="hue"><span>Hue</span><input type="range" min="-180" max="180" step="1"></label>
-      <label class="sl" data-p="size"><span>Size</span><input type="range" min="0.3" max="2.5" step="0.05"></label>
-      <label class="sl" data-p="bri"><span>Brightness</span><input type="range" min="0.2" max="2.5" step="0.05"></label>
-      <label class="sl" data-p="rot"><span>Rotation</span><input type="range" min="-180" max="180" step="1"></label>
+      <label class="sl" data-p="gain"><span>Sensitivity</span><div class="trk wedge"><input type="range" min="0.2" max="8" step="0.1"></div></label>
+      <label class="sl" data-p="trail"><span>Trail</span><div class="trk wedge"><input type="range" min="0" max="0.97" step="0.01"></div></label>
+      <label class="sl" data-p="hue"><span>Hue</span><div class="trk hue"><input type="range" min="-180" max="180" step="1"></div></label>
+      <label class="sl" data-p="bri"><span>Brightness</span><div class="trk bri"><input type="range" min="0.2" max="2.5" step="0.05"></div></label>
+      <label class="sl" data-p="size"><span>Size</span><div class="trk wedge"><input type="range" min="0.3" max="2.5" step="0.05"></div></label>
+      <label class="sl" data-p="rot"><span>Rotation</span><div class="trk wedge"><input type="range" min="-180" max="180" step="1"></div></label>
     </div>
   </div>
   <div class="bar">
@@ -187,16 +200,17 @@ function upd(){
   C.flow.style.opacity=order.length>1?0.5:1;   // 重ねるときは「流れ」を背景として暗めに
   const t=target();$('bAdj').disabled=!t;if(!t){showAdj(false);return}
   $('tName').innerHTML='Adjusting: <b>'+NAME[t]+'</b>';
-  document.querySelectorAll('#adj [data-p]').forEach(d=>{const p=d.dataset.p;d.style.display=(HIDE[t]||[]).includes(p)?'none':'';d.querySelector('input').value=cfg[t][p]});
+  document.querySelectorAll('#adj [data-p]').forEach(d=>{const p=d.dataset.p;d.style.display=(HIDE[t]||[]).includes(p)?'none':'';d.querySelector('input').value=cfg[t][p];setP(d.querySelector('input'))});
 }
 // 調整の小窓：Adjust で開閉。開いている間は操作パネルを隠さない
 function showAdj(v){$('adj').hidden=!v;$('bAdj').classList.toggle('open',v);pokeUI()}
 $('bAdj').onclick=()=>showAdj($('adj').hidden);$('bClose').onclick=()=>showAdj(false);
-document.querySelectorAll('#adj [data-p]').forEach(d=>d.querySelector('input').addEventListener('input',e=>{const t=target();if(!t)return;cfg[t][d.dataset.p]=+e.target.value;save()}));
+document.querySelectorAll('#adj [data-p]').forEach(d=>d.querySelector('input').addEventListener('input',e=>{const t=target();if(!t)return;cfg[t][d.dataset.p]=+e.target.value;setP(e.target);save()}));
+function setP(i){i.parentNode.style.setProperty('--p',((i.value-i.min)/(i.max-i.min)*100)+'%')}
 $('bReset').onclick=()=>{const t=target();if(!t)return;cfg[t]=def(t);if(t in ang)ang[t]=0;save();upd()};
 upd();applyBri();
 
-let hue=200,lvlRaw=0,last=performance.now();const ang={ring:0,bars:0,orbit:0,wave:0};
+let hueTick=0,hue=200,lvlRaw=0,last=performance.now();const ang={ring:0,bars:0,orbit:0,wave:0};
 const waveHist=[];   // オシロ：1コマごとに波形の点を数個ずつためる（右から左へ流れる）
 function frame(now){
   requestAnimationFrame(frame);
@@ -208,6 +222,7 @@ function frame(now){
   lvlRaw+=(rms*4-lvlRaw)*0.15;
   let num=0,den=0;for(let i=2;i<fbuf.length/4;i++){num+=i*fbuf[i];den+=fbuf[i]}
   const cen=den?num/den:20;hue+=((180+Math.min(160,cen*1.2))-hue)*0.03;
+  if(!$('adj').hidden&&(++hueTick%20===0)){const st=[];for(let i=0;i<=12;i++)st.push(`hsl(${hue-180+i*30},85%,55%)`);$('adj').querySelector('.trk.hue').style.setProperty('--hues',`linear-gradient(90deg,${st.join(',')})`)}
   for(const k in P){P[k].x+=(cfg[k].x*W-P[k].x)*0.12;P[k].y+=(cfg[k].y*H-P[k].y)*0.12}
   for(const k of ['ring','bars','orbit','wave']){
     const g=X[k],s=cfg[k];
