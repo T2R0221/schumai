@@ -68,6 +68,18 @@
   /* 2列のときは Brightness を Hue の真下に */
   .sl[data-p=gain]{order:1}.sl[data-p=trail]{order:2}.sl[data-p=hue]{order:3}.sl[data-p=size]{order:4}.sl[data-p=bri]{order:5}.sl[data-p=rot]{order:6}.sl[data-p=dens]{order:7}
   .seg{order:8;grid-column:1/-1}.segb{display:flex;gap:4px;flex:1}.segb button{flex:1;padding:4px 6px;font-size:12px}
+  .sheet{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);padding:12px;box-sizing:border-box}
+  .sheet[hidden]{display:none}
+  .card{width:min(460px,100%);max-height:100%;overflow:auto;box-sizing:border-box;background:rgba(18,18,24,.94);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:12px 14px 14px}
+  .ttl{flex:1;font-size:15px;color:#fd8;white-space:nowrap}
+  .lgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .lgrid button{padding:9px 4px}
+  .note{font-size:12px;line-height:1.6;color:#aab;margin:10px 0 0}
+  #lMix.on{background:rgba(255,210,110,.25);border-color:rgba(255,210,110,.7)}
+  #bVoice.on.live::after{content:" ●";color:#f66}
+  #toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translateX(-50%);z-index:30;background:rgba(18,18,24,.92);border:1px solid rgba(255,255,255,.2);border-radius:20px;padding:6px 14px;font-size:13px}
+  #toast[hidden]{display:none}
+  #langRow{order:9}#bLang{text-align:left;overflow:hidden;text-overflow:ellipsis}
   #msg{position:fixed;top:35%;left:0;right:0;text-align:center;font-size:16px;line-height:1.8;padding:0 24px}
   #msg b{font-size:24px;font-weight:600;letter-spacing:.05em}
   #msg.top{top:calc(14px + env(safe-area-inset-top));text-shadow:0 1px 8px #000,0 0 2px #000;font-size:14px;line-height:1.6;pointer-events:none}
@@ -97,6 +109,17 @@
 <body>
 <canvas id="cv-flow"></canvas><canvas id="cv-ring" class="fg"></canvas><canvas id="cv-bars" class="fg"></canvas><canvas id="cv-orbit" class="fg"></canvas><canvas id="cv-wave" class="fg"></canvas><canvas id="cv-text" class="fg"></canvas>
 <div id="msg"><b>Schumai</b><br>Tap <b style="font-size:inherit">Input</b> to start<br><small>No source? Try <b style="font-size:inherit">Demo</b></small><div class="cr">© 2026 Studio T2R0</div></div>
+<div id="langs" class="sheet" hidden><div class="card">
+  <div class="head"><span class="ttl">Text languages</span><button id="lMix">Random Mix</button><button id="lDone">Done</button></div>
+  <div class="lgrid" id="lgrid"></div>
+  <p class="note">Pick the languages Words and Sounds show. None picked = Random Mix (all 12). Voice shows words as they are spoken.</p>
+</div></div>
+<div id="vnote" class="sheet" hidden><div class="card">
+  <div class="head"><span class="ttl">Voice → Text</span></div>
+  <p class="note">Shows the singer's words as text. Speech is recognized by your browser: the voice is sent to Apple or Google to be converted. It listens through the device's built-in mic (not the audio interface), in the device's language. It runs only while Voice is on.</p>
+  <div class="head" style="justify-content:flex-end;margin:10px 0 0"><button id="vNo">Cancel</button><button id="vYes" class="on">Turn on</button></div>
+</div></div>
+<div id="toast" hidden></div>
 <div id="ui">
   <div id="adj" hidden>
     <div class="head"><span id="tName"></span><button id="bReset">Reset</button><button id="bClose">Done</button></div>
@@ -108,7 +131,8 @@
       <label class="sl" data-p="size"><span>Size</span><div class="trk circles"><input type="range" min="0.3" max="2.5" step="0.05"></div></label>
       <label class="sl" data-p="rot"><span>Rotation</span><div class="trk bow"><i class="zero"></i><input type="range" min="-180" max="180" step="1"></div><button id="bRot0" class="z0" title="Speed 0">0</button><button id="bAng0" class="z0" title="Angle 0°">0°</button></label>
       <label class="sl" data-p="dens"><span>Density</span><div class="trk comet"><input type="range" min="0.3" max="5" step="0.1"></div></label>
-      <div class="sl seg" id="styleRow"><span>Style</span><div class="segb"><button data-v="0">Words</button><button data-v="1">Sounds</button><button data-v="2">Translate</button></div></div>
+      <div class="sl seg" id="styleRow"><span>Style</span><div class="segb"><button data-v="0">Words</button><button data-v="1">Sounds</button><button data-v="2" id="bVoice">Voice</button></div></div>
+      <div class="sl seg" id="langRow"><span>Languages</span><div class="segb"><button id="bLang"></button></div></div>
     </div>
   </div>
   <div class="bar">
@@ -143,10 +167,11 @@ const NAME=Object.fromEntries(MODES);
 // 見せ方ごとの調整値。回転は1秒あたりの角度（0で止まる、マイナスで逆回り）
 const DEF={gain:1.5,trail:0.82,hue:0,size:1,rot:0,bri:1,x:0.5,y:0.5};   // x,y＝中心の位置（画面に対する割合）
 const HIDE={flow:['trail','rot','dens'],ring:['dens'],bars:['dens'],orbit:['dens'],wave:['dens']};   // Density（言葉の量）は Text だけ   // 流れ（背景）には残像・回転なし。大きさ＝表示する周波数の範囲
-const DEFM={wave:{trail:0},text:{trail:0,style:0,dens:1}};   // Text の style：0 Words／1 Sounds／2 Translate   // オシロは流れる線なので残像なしが基本
+const DEFM={wave:{trail:0},text:{trail:0,style:0,dens:1,langs:[]}};   // Text の style：0 Words／1 Sounds／2 Voice（歌声を文字に）。langs＝表示する言語の番号（空＝Random Mix）   // オシロは流れる線なので残像なしが基本
 const def=k=>({...DEF,...(DEFM[k]||{})});
 let cfg={};MODES.forEach(([k])=>cfg[k]=def(k));
 try{const sv=JSON.parse(localStorage.getItem('sv-cfg')||'null');if(sv)for(const k in cfg)Object.assign(cfg[k],sv[k]||{})}catch(e){}
+if(cfg.text.style===2)cfg.text.style=0;   // Voice は自動では始めない（押したときだけ）
 function applyBri(){for(const k in cfg){const c=document.getElementById('cv-'+k);if(c)c.style.filter=cfg[k].bri===1?'':`brightness(${cfg[k].bri})`}}
 function save(){applyBri();if(typeof att!=='undefined'&&att)return;try{localStorage.setItem('sv-cfg',JSON.stringify(cfg))}catch(e){}}
 let svT;function saveSoon(){clearTimeout(svT);svT=setTimeout(save,500)}
@@ -207,7 +232,7 @@ $('bFull').onclick=()=>{const d=document.documentElement;(d.requestFullscreen||d
 function hideMsg(){$('msg').style.display='none';$('bStop').classList.add('live')}   // 音が入ったら Stop を強調
 
 // UIは操作がないと消える。画面タップで再表示
-let uiT;function pokeUI(){$('ui').classList.remove('hide');clearTimeout(uiT);uiT=setTimeout(()=>{if(src&&$('adj').hidden)$('ui').classList.add('hide')},4000)}
+let uiT;function pokeUI(){$('ui').classList.remove('hide');clearTimeout(uiT);uiT=setTimeout(()=>{if(src&&$('adj').hidden&&$('langs').hidden)$('ui').classList.add('hide')},4000)}
 addEventListener('pointerdown',pokeUI);addEventListener('pointermove',pokeUI);pokeUI();
 
 // 中心：追従オン＝対象の見せ方が指／マウスについていく。オフ＝その場で止まる。「中央に戻す」で対象を画面中央へ（追従はオフ）
@@ -235,14 +260,15 @@ MODES.forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l
     else if(k!==target()){order=order.filter(m=>m!==k);order.push(k)}
     else{order.pop();clr(k)}
     upd()};$('modes').appendChild(b)});
-// Text 専用の Style 切り替え（Words／Sounds／Translate）
-document.querySelectorAll('#styleRow button').forEach(b=>b.onclick=()=>{cfg.text.style=+b.dataset.v;words=[];save();upd()});
+// Text 専用の Style 切り替え（Words／Sounds／Voice）
+document.querySelectorAll('#styleRow button').forEach(b=>b.onclick=()=>setStyle(+b.dataset.v));
 function upd(){
   [...$('modes').children].forEach(b=>{b.classList.toggle('on',order.includes(b.dataset.k));b.classList.toggle('tgt',b.dataset.k===target())});
   C.flow.style.opacity=order.length>1?0.5:1;   // 重ねるときは「流れ」を背景として暗めに
   const t=target();$('bAdj').disabled=!t;if(!t){showAdj(false);return}
   $('tName').innerHTML='Adjusting: <b>'+NAME[t]+'</b>';
   $('styleRow').style.display=target()==='text'?'':'none';document.querySelectorAll('#styleRow button').forEach(b=>b.classList.toggle('on',+b.dataset.v===(cfg.text.style||0)));
+  $('langRow').style.display=t==='text'?'':'none';if(window.langReady){$('bLang').textContent=langLabel();$('bVoice').classList.toggle('live',voiceOn)}
   document.querySelectorAll('#adj [data-p]').forEach(d=>{const p=d.dataset.p;d.style.display=(HIDE[t]||[]).includes(p)?'none':'';d.querySelector('input').value=cfg[t][p];setP(d.querySelector('input'))});
 }
 // 調整の小窓：Adjust で開閉。開いている間は操作パネルを隠さない
@@ -355,6 +381,53 @@ function pickConcept(L){
   return one(WORDS[cat]);
 }
 const pickWord=L=>wordOf(pickConcept(L));
+// ── 表示する言語（Languages）── 番号：0日本語 1中文 2Русский 3ไทย 4한국어 5Deutsch 6English 7Italiano 8Français 9Español 10العربية 11हिन्दी
+const LN=['日本語','中文','Русский','ไทย','한국어','Deutsch','English','Italiano','Français','Español','العربية','हिन्दी'];
+const langsOn=()=>{const a=cfg.text.langs||[];return a.length?a:null};
+// 言葉の中から、選んだ言語のどれかを選ぶ（その言葉に選んだ言語がなければ -1＝出さない）
+function pickLi(c){const a=langsOn();if(!a)return rnd(c.length);const ok=a.filter(i=>i<c.length);return ok.length?one(ok):-1}
+function langLabel(){const a=langsOn();if(!a)return 'Random Mix · all 12';return a.length<=3?a.map(i=>LN[i]).join(' · '):a.slice(0,3).map(i=>LN[i]).join(' · ')+' +'+(a.length-3)}
+// Sounds の書き方（ひらがな・カタカナ→日本語、ローマ字→ドイツ語〜スペイン語、ハングル→韓国語、キリル→ロシア語、デーヴァナーガリー→ヒンディー語）。選んだ言語に合うものがなければ全部から
+const SOUND_LI=[[0],[0],[5,6,7,8,9],[4],[2],[11]];
+function soundOpts(opts){const a=langsOn(),all=opts.map((o,k)=>[o[0],o[1],SOUND_LI[k][0]]);if(!a)return all;const f=all.filter((o,k)=>SOUND_LI[k].some(i=>a.includes(i)));return f.length?f:all}
+// Voice：聞き取った文字の種類から、フォントと読む向きを決める
+function scriptOf(t){if(/[\u0600-\u06FF]/.test(t))return [10,AR];if(/[\u0900-\u097F]/.test(t))return [11,HI];if(/[\uAC00-\uD7AF]/.test(t))return [4,FONTS.at(4)];if(/[\u0E00-\u0E7F]/.test(t))return [3,FONTS.at(3)];
+  if(/[\u3040-\u30FF]/.test(t))return [0,FONTS.at(0)];if(/[\u4E00-\u9FFF]/.test(t))return [/^zh/i.test(navigator.language)?1:0,FONTS.at(/^zh/i.test(navigator.language)?1:0)];if(/[\u0400-\u04FF]/.test(t))return [2,LATIN];return [6,LATIN]}
+// ── Voice：歌声を文字にする（ブラウザの音声認識。オンにしたときだけ動く）──
+const SpeechR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,voiceOn=false,voiceQ=[];
+// 長い文は流れやすい長さに分ける（句読点で区切り、空白のない言語は約10文字、空白のある言語は3語まで）
+function chunks(t){t=t.trim();if(!t)return [];const out=[];
+  if(!/\s/.test(t)){for(const part of t.split(/[、。，．！？!?\s]+/)){let x=part;while(x.length>12){out.push(x.slice(0,10));x=x.slice(10)}if(x)out.push(x)}return out}
+  const w=t.split(/\s+/);for(let i=0;i<w.length;i+=3)out.push(w.slice(i,i+3).join(' '));return out}
+function toast(m){const e=$('toast');e.textContent=m;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,3500)}
+function voiceStart(){
+  if(!SpeechR){toast('Voice is not available in this browser (use Safari or Chrome)');return false}
+  rec=new SpeechR();rec.lang=navigator.language||'ja-JP';rec.continuous=true;rec.interimResults=false;
+  rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)voiceQ.push(...chunks(e.results[i][0].transcript));if(voiceQ.length>30)voiceQ=voiceQ.slice(-30)};
+  // 途中で切れても、オンの間は聞き直す
+  rec.onend=()=>{if(voiceOn&&rec)setTimeout(()=>{try{rec&&rec.start()}catch(e){}},250)};
+  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){toast('Voice: mic / speech permission was denied');setStyle(0)}};
+  voiceOn=true;try{rec.start()}catch(e){}toast('Voice on · listening ('+rec.lang+')');return true}
+function voiceStop(){const r=rec;voiceOn=false;rec=null;voiceQ=[];if(r)try{r.stop()}catch(e){}}
+function setStyle(v){
+  if(v===2&&!voiceOn){
+    // はじめての時は、声がサーバーに送られることを確認してから
+    if(!localStorage.getItem('sv-voice-ok')){$('vnote').hidden=false;return}
+    if(!voiceStart())return}
+  if(v!==2&&voiceOn)voiceStop();
+  cfg.text.style=v;words=[];save();upd()}
+$('vNo').onclick=()=>{$('vnote').hidden=true};
+$('vYes').onclick=()=>{try{localStorage.setItem('sv-voice-ok','1')}catch(e){}$('vnote').hidden=true;setStyle(2)};
+// 言語選択の画面
+LN.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.dataset.i=i;if(i===10)b.dir='rtl';
+  b.onclick=()=>{const a=new Set(cfg.text.langs||[]);a.has(i)?a.delete(i):a.add(i);cfg.text.langs=[...a].sort((x,y)=>x-y);words=[];save();drawLangs();upd()};$('lgrid').appendChild(b)});
+function drawLangs(){const a=cfg.text.langs||[];[...$('lgrid').children].forEach(b=>b.classList.toggle('on',a.includes(+b.dataset.i)));$('lMix').classList.toggle('on',!a.length)}
+$('bLang').onclick=()=>{drawLangs();$('langs').hidden=false;pokeUI()};
+$('lMix').onclick=()=>{cfg.text.langs=[];words=[];save();drawLangs();upd()};
+$('lDone').onclick=()=>{$('langs').hidden=true;pokeUI()};
+$('langs').onclick=e=>{if(e.target.id==='langs')$('langs').hidden=true};
+window.langReady=true;upd();
 // ── Sounds：音を聞こえたままの、意味のない言葉（擬音）にする ──
 // 高さ→母音、立ち上がりと大きさ→子音、長さ・リズム→のばす／くり返す。同じ発音を5つの文字で書ける
 const KANA={'':'あいうえお',k:'かきくけこ',g:'がぎぐげご',s:'さしすせそ',z:'ざじずぜぞ',t:'たちつてと',d:'だぢづでど',n:'なにぬねの',h:'はひふへほ',b:'ばびぶべぼ',p:'ぱぴぷぺぽ',m:'まみむめも',r:'らりるれろ'};
@@ -401,24 +474,23 @@ const DRAW={
       // 逆向きの言葉がいる段は使わない（すれ違いで重ならないように）。同じ向きなら前の言葉が入りきっていること
       const free=[...Array(LANES).keys()].filter(L=>words.every(w=>w.lane!==L||(w.dir===dir&&(dir<0?w.x+w.wid/2<edge-fs:w.x-w.wid/2>-edge+fs))));
       if(!free.length)return;lastWord=now;const lane=one(free);
-      words.push({...wd,li,fs,wid,dir,lane,x:dir<0?edge+wid/2:-edge-wid/2,y:(lane-(LANES-1)/2)*laneH,t0:now,dh:(Math.random()-0.5)*60,sw:now})};
-    const pickLi=c=>rnd(c.length);
-    const put=(c,big)=>{const li=pickLi(c);spawn({c:style===2?c:null,txt:txtOf(c,li),font:FONTS.at(li)},big,li)};
-    // 挨拶：鳴り始め／鳴り終わり（Sounds では出さない）
-    if(lvl>0.08){if(feat.quiet>1.5&&style!==1)put(one(GREET.start),true);feat.quiet=0;feat.active=true}
-    else if(lvl<0.03){feat.quiet+=dt;if(feat.active&&feat.quiet>1.5){feat.active=false;if(style!==1)put(one(GREET.end),true)}}
+      words.push({...wd,li,fs,wid,dir,lane,x:dir<0?edge+wid/2:-edge-wid/2,y:(lane-(LANES-1)/2)*laneH,t0:now,dh:(Math.random()-0.5)*60});return true};
+    const put=(c,big)=>{const li=pickLi(c);if(li<0)return;spawn({txt:txtOf(c,li),font:FONTS.at(li)},big,li)};
+    // 挨拶：鳴り始め／鳴り終わり（Words だけ）
+    if(lvl>0.08){if(feat.quiet>1.5&&style===0)put(one(GREET.start),true);feat.quiet=0;feat.active=true}
+    else if(lvl<0.03){feat.quiet+=dt;if(feat.active&&feat.quiet>1.5){feat.active=false;if(style===0)put(one(GREET.end),true)}}
     const gap=(onset?0.5:1.6)/D;
-    if(now-lastWord>gap&&words.length<Math.round(14*D)&&(onset||lvl>0.02)){
-      if(style===1){const opts=seqToScripts(soundSeq(lvl,onset)),k=rnd(opts.length),[txt,font]=opts.at(k);spawn({txt,font},false,0)}
+    // Voice：聞き取れた言葉を、空いている段から順に流す（音の言葉は出さない）
+    if(style===2){while(voiceQ.length){const v=voiceQ[0],sc=scriptOf(v);if(!spawn({txt:v,font:sc[1]},true,sc[0]))break;voiceQ.shift()}}
+    else if(now-lastWord>gap&&words.length<Math.round(14*D)&&(onset||lvl>0.02)){
+      if(style===1){const opts=soundOpts(seqToScripts(soundSeq(lvl,onset))),[txt,font,li]=one(opts);spawn({txt,font},false,li)}
       else put(pickConcept(lvl),false);
     }
-    // Translate：流れながら、約1.1秒ごとに次の言語へ（向きは出たときのまま）
-    if(style===2)for(const w of words)if(w.c&&now-w.sw>(onset?0.5:1.1)){w.sw=now;w.li=(w.li+1)%w.c.length;w.txt=txtOf(w.c,w.li);w.font=FONTS.at(w.li);g.font=`600 ${w.fs}px ${w.font}`;w.wid=g.measureText(w.txt).width}
     for(const w of words)w.x+=w.dir*speed*dt;
     words=words.filter(w=>w.dir<0?w.x+w.wid/2>-edge:w.x-w.wid/2<edge);
     g.textAlign='center';g.textBaseline='middle';
     for(const w of words){
-      const al=Math.min(1,(now-w.t0)/0.3)*(w.c?Math.min(1,0.25+(now-w.sw)/0.25):1);
+      const al=Math.min(1,(now-w.t0)/0.3);
       g.font=`600 ${w.fs}px ${w.font}`;g.direction=RTL.has(w.li)?'rtl':'ltr';
       g.globalAlpha=al;g.fillStyle=`hsl(${h+w.dh},90%,${66+lvl*20}%)`;g.fillText(w.txt,w.x,w.y);   // 縁取りなし、文字の色だけ
     }
@@ -499,8 +571,7 @@ const STEPS=[
   {on:['orbit','flow'],p:'size',a:1,b:0.4,c:'Flow: background spectrum'},
   {on:['text'],p:'size',a:1,b:1.5,ping:true,c:'Text: words the sound suggests'},
   {on:['text'],p:'dens',a:1,b:4,ping:true,c:'Density: a flood of words'},
-  {on:['text'],p:'style',a:1,b:1,c:'Text · Sounds: the sound as made-up words'},
-  {on:['text'],p:'style',a:2,b:2,c:'Text · Translate: one word through 10 languages'}];
+  {on:['text'],p:'style',a:1,b:1,c:'Text · Sounds: the sound as made-up words'}];
 const STEP_T=3.6;
 function attSet(t,p,v){cfg[t][p]=v;const d=document.querySelector('#adj [data-p='+p+']');if(d&&t===target()){const i=d.querySelector('input');i.value=v;setP(i)}if(p==='bri')applyBri()}
 function attTick(now){
@@ -518,7 +589,7 @@ function attTick(now){
   else attSet(t,st.p,st.a+(st.b-st.a)*(st.ping?Math.sin(Math.PI*u):e));
 }
 function startAttract(){
-  if(att||src)return;att=true;attStep=-1;attT0=performance.now();
+  if(att||src||voiceOn)return;att=true;attStep=-1;attT0=performance.now();
   attSnap={cfg:JSON.stringify(cfg),order:[...order]};
   const m=$('msg');m.style.display='';m.classList.add('top');
   m.innerHTML='<b>Schumai</b><br>Tap <b style="font-size:inherit">Input</b> to start · <b style="font-size:inherit">Demo</b> plays sound<br><span id="cap"></span><div class="cr">© 2026 Studio T2R0</div>';
@@ -541,15 +612,15 @@ for(let i=0;i<5;i++){const b=document.createElement('button');b.className='ps';b
   b.onclick=()=>{if(saving){presets[i]={cfg:JSON.parse(JSON.stringify(cfg)),order:[...order]};try{localStorage.setItem('sv-presets',JSON.stringify(presets))}catch(e){}setSaving(false);drawPresets()}
     else loadPreset(i)}}
 function loadPreset(i){const p=presets[i];if(!p)return;
-  MODES.forEach(([k])=>{cfg[k]={...def(k),...(p.cfg[k]||{})};clr(k)});order=[...p.order];for(const k in ang)ang[k]=0;waveHist.length=0;save();upd();applyBri()}
+  MODES.forEach(([k])=>{cfg[k]={...def(k),...(p.cfg[k]||{})};clr(k)});order=[...p.order];for(const k in ang)ang[k]=0;waveHist.length=0;const vs=cfg.text.style;cfg.text.style=voiceOn?2:0;setStyle(vs);save();upd();applyBri()}
 $('bSave').onclick=()=>setSaving(!saving);
 drawPresets();
 // Stop：入力・デモ音・曲を止めて開始画面（デモ表示）に戻る
-$('bStop').onclick=()=>{stopSrc();$('dev').style.display='none';MODES.forEach(([k])=>clr(k));waveHist.length=0;
+$('bStop').onclick=()=>{stopSrc();if(voiceOn)setStyle(0);$('dev').style.display='none';MODES.forEach(([k])=>clr(k));waveHist.length=0;
   showAdj(false);$('msg').innerHTML=START_MSG;$('msg').style.display='';setTimeout(startAttract,0)};
 function armIdle(){clearTimeout(attIdle);attIdle=setTimeout(()=>{if(!src)startAttract()},30000)}
 // デモを止めるのは、操作パネルを使ったときと、設定を変えるキーを押したときだけ。画面のクリックや F（全画面）・H では止めない
-addEventListener('pointerdown',e=>{if(e.target.closest('#ui'))stopAttract();armIdle()},true);
+addEventListener('pointerdown',e=>{if(e.target.closest('#ui,.sheet'))stopAttract();armIdle()},true);
 addEventListener('keydown',e=>{if(/^[1-6acdmrs]$/i.test(e.key)||/^Arrow(Up|Down)$/.test(e.key))stopAttract();armIdle()},true);
 startAttract();
 requestAnimationFrame(frame);
