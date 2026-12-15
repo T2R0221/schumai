@@ -483,7 +483,7 @@ function frame(now){
     ang[k]+=s.rot*Math.PI/180*dt;orbA[k]+=(s.orb||0)*Math.PI/180*dt;
     // 公転：中心（P）のまわりを半径 orbR で回る。速さ0でその位置に止まる
     const oR=(s.orbR||0)*Math.min(W,H);
-    g.globalCompositeOperation=k==='img'?'source-over':'lighter';g.translate(P[k].x+Math.cos(orbA[k]-Math.PI/2)*oR,P[k].y+Math.sin(orbA[k]-Math.PI/2)*oR);g.rotate(ang[k]);   // 回転を0にすると、その角度で止まる
+    g.globalCompositeOperation=k==='img'||k==='bars'?'source-over':'lighter';   /* Spectrum は足し合わせると白くなるので重ね塗り */g.translate(P[k].x+Math.cos(orbA[k]-Math.PI/2)*oR,P[k].y+Math.sin(orbA[k]-Math.PI/2)*oR);g.rotate(ang[k]);   // 回転を0にすると、その角度で止まる
     // Pulse：Size を中心に、音の大きさ（ふだんの大きさとの差）で大きく・小さくする
     const lv=Math.min(1,lvlRaw*s.gain);lvAvg[k]+=(lv-lvAvg[k])*Math.min(1,dt/2);
     const sz=s.pulse?s.size*Math.max(0.45,Math.min(1.9,1+1.4*(lv-lvAvg[k]))):s.size;
@@ -692,7 +692,7 @@ const DRAW={
     for(let i=0;i<N;i++){
       const b0=Math.floor(Math.pow(i/N,2)*maxBin)+1,b1=Math.max(b0+1,Math.floor(Math.pow((i+1)/N,2)*maxBin)+1);
       let m=0;for(let k=b0;k<b1;k++)m=Math.max(m,fbuf[k]);const hh=Math.pow(m/255,1.4)*H*0.45*Math.min(2,s.gain/1.5)*s.size;
-      g.fillStyle=`hsla(${h+i*1.5},85%,${45+m/8}%,0.85)`;
+      g.fillStyle=`hsla(${h+i*1.5},100%,${38+m/14}%,0.9)`;   // 明るすぎると重なって白くなるので、明るさは 38〜56%
       g.fillRect(-(i+1)*bw,-hh,bw*0.8,hh*2);g.fillRect(i*bw,-hh,bw*0.8,hh*2);
     }
   },
