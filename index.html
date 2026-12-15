@@ -638,7 +638,7 @@ const DRAW={
     for(const w of words){
       const al=Math.min(1,(now-w.t0)/0.3);
       g.font=`600 ${w.fs}px ${w.font}`;g.direction=RTL.has(w.li)?'rtl':'ltr';
-      g.globalAlpha=al;g.fillStyle=`hsl(${h+w.dh},90%,${66+lvl*20}%)`;g.fillText(w.txt,w.x,w.y);   // 縁取りなし、文字の色だけ
+      g.globalAlpha=al;g.fillStyle=`hsl(${h+w.dh},100%,${56+lvl*14}%)`;g.fillText(w.txt,w.x,w.y);   // 縁取りなし、文字の色だけ（明るすぎると白っぽく見えて色が分からないので、明るさは 56〜70%）
     }
     g.globalAlpha=1;g.direction='ltr';
   },
