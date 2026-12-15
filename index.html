@@ -204,6 +204,7 @@ const P={};MODES.forEach(([k])=>P[k]={x:0,y:0});let follow=true;
 function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth*DPR;H=innerHeight*DPR;for(const k in C){C[k].width=W;C[k].height=H}for(const k in P){P[k].x=cfg[k].x*W;P[k].y=cfg[k].y*H}}
 addEventListener('resize',resize);resize();
 
+let silT=0,silWarned=false,micName='';
 let ac,an,src,demoNodes=[],tbuf,fbuf,mediaEl,vdest;   // vdest＝Voice に渡す音（Schumai の入力そのもの）
 function ensureCtx(){
   if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();an=ac.createAnalyser();an.fftSize=4096;an.smoothingTimeConstant=0.8;
@@ -227,7 +228,8 @@ async function startMic(deviceId){
     src=ac.createMediaStreamSource(s);src.connect(an);$('bMic').classList.add('on');hideMsg();
     const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');
     const sel=$('dev');sel.innerHTML='';devs.forEach((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||('Input '+(i+1));sel.appendChild(o)});
-    const cur=s.getAudioTracks()[0].getSettings().deviceId;if(cur){sel.value=cur;try{localStorage.setItem('sv-dev',cur)}catch(e){}}sel.style.display=devs.length>1?'':'none';
+    const tr=s.getAudioTracks()[0];toast('Input: '+(tr.label||'default'));silT=0;micName=tr.label||'this input';
+    const cur=tr.getSettings().deviceId;if(cur){sel.value=cur;try{localStorage.setItem('sv-dev',cur)}catch(e){}}sel.style.display=devs.length>1?'':'none';
   }catch(e){
     $('msg').style.display='';$('msg').innerHTML='<b>Could not open input</b><br>The microphone may not be available here.<br>Open this page directly in Safari (https).<br><small>'+e.name+'</small>';
   }
@@ -361,6 +363,8 @@ function frame(now){
   let rms=0,cp=0;for(let i=0;i<tbuf.length;i++){rms+=tbuf[i]*tbuf[i];const a=Math.abs(tbuf[i]);if(a>cp)cp=a}rms=Math.sqrt(rms/tbuf.length);
   pk=Math.max(0.005,pk+(cp-pk)*Math.min(1,dt/1.5));
   lvlRaw+=(rms*4-lvlRaw)*0.15;
+  // マイク入力に音が来ていないとき（3秒）：機器名と一緒に知らせ、パネルを出して選択欄を見せる
+  if(src&&src.mediaStream&&!att){if(rms<0.0005){silT+=dt;if(silT>3&&!silWarned){silWarned=true;toast('No sound from '+micName+' — pick another input in the list',9000);pokeUI();clearTimeout(uiT)}}else{silT=0;if(silWarned){silWarned=false;pokeUI()}}}
   let num=0,den=0;for(let i=2;i<fbuf.length/4;i++){num+=i*fbuf[i];den+=fbuf[i]}
   const cen=den?num/den:20;
   // Text 用：音の特徴（大きさの変化、立ち上がり、ゆらぎ、重心の周波数）
@@ -469,7 +473,7 @@ let rec=null,voiceOn=false,voiceQ=[];
 function chunks(t){t=t.trim();if(!t)return [];const out=[];
   if(!/\s/.test(t)){for(const part of t.split(/[、。，．！？!?\s]+/)){let x=part;while(x.length>12){out.push(x.slice(0,10));x=x.slice(10)}if(x)out.push(x)}return out}
   const w=t.split(/\s+/);for(let i=0;i<w.length;i+=3)out.push(w.slice(i,i+3).join(' '));return out}
-function toast(m){const e=$('toast');e.textContent=m;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,3500)}
+function toast(m,ms){const e=$('toast');e.textContent=m;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,ms||3500)}
 const UA=navigator.userAgent,TRACK_OK=!/iPhone|iPad|Android|Mobile/.test(UA)&&+((UA.match(/Chrome\/(\d+)/)||[])[1]||0)>=135;
 const VL=[['','Device'],['ja-JP','日本語'],['en-US','English'],['zh-CN','中文'],['ko-KR','한국어'],['ru-RU','Русский'],['th-TH','ไทย'],['de-DE','Deutsch'],['it-IT','Italiano'],['fr-FR','Français'],['es-ES','Español'],['ar-SA','العربية'],['hi-IN','हिन्दी']];
 VL.forEach(([v,n])=>{const o=document.createElement('option');o.value=v;o.textContent=v?n:'Device ('+(navigator.language||'ja-JP')+')';$('vLang').appendChild(o)});
