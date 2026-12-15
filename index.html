@@ -680,6 +680,7 @@ const DRAW={
   },
   img(g,s,lvl,h){
     // 取り込んだ画像。Pulse で音に合わせて大小（Size が中心）。One／All／Slide
+    const pics=att&&demoPics.length?demoPics:window.pics;   // デモ中は見本の絵
     const M=Math.min(W,H),now=performance.now()/1000,ready=pics.filter(p=>p.ok);
     if(!ready.length){g.strokeStyle='rgba(255,255,255,.35)';g.setLineDash([8*DPR,6*DPR]);g.lineWidth=1.5*DPR;const r=M*0.22*s.size;g.strokeRect(-r,-r,2*r,2*r);g.setLineDash([]);
       g.fillStyle='rgba(255,255,255,.6)';g.font=`${14*DPR}px -apple-system,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText('Adjust › Picture › Add…',0,0);return}
@@ -745,17 +746,22 @@ function synth(dt){
 const STEPS=[
   {on:['ring'],p:'hue',a:0,b:170,ping:true,c:'Hue: color'},
   {on:['ring'],p:'size',a:1,b:1.5,ping:true,c:'Size'},
+  {on:['ring'],p:'amp',a:1,b:2.8,ping:true,c:'Amplitude: how deep the Ring waves'},
+  {on:['ring'],p:'size',a:1,b:1,pre:{pulse:true},c:'Pulse: size swings with the sound'},
   {on:['ring'],p:'rot',a:0,b:60,c:'Rotation: spin speed'},
   {on:['ring','bars'],p:'orb',a:0,b:90,pre:{orbR:0.18},c:'Orbit: revolve around the center'},
   {on:['ring','bars'],p:'bri',a:1,b:0.25,ping:true,c:'Brightness'},
-  {on:['ring','bars'],p:'rot',a:0,b:-50,c:'Rotation: 0 stops at that angle'},
   {on:['bars','wave','ring'],p:'trail',a:0.82,b:0.3,ping:true,c:'Trail: afterimage'},
+  {on:['wave'],p:'wid',a:1,b:3.2,ping:true,c:'Width: stretch the Scope like a time base'},
   {on:['ring','bars','wave'],p:'pos',c:'Drag to move each view'},
   {on:['orbit'],p:'gain',a:1.5,b:3.2,ping:true,c:'Sensitivity'},
   {on:['orbit','flow'],p:'size',a:1,b:0.4,c:'Flow: background spectrum'},
-  {on:['text'],p:'size',a:1,b:1.5,ping:true,c:'Text: words the sound suggests'},
+  {on:['text'],p:'size',a:1,b:1.5,ping:true,c:'Text: random made-up words in 12 languages'},
+  {on:['text'],p:'spd',a:1,b:2.4,ping:true,pre:{dens:2},c:'Speed: every line flows at its own pace'},
   {on:['text'],p:'dens',a:1,b:4,ping:true,c:'Density: a flood of words'},
-  {on:['text'],p:'style',a:1,b:1,c:'Text · Sounds: the sound as made-up words'}];
+  {on:['text'],p:'style',a:1,b:1,c:'Text · Sounds: the sound as made-up words'},
+  {on:['img'],p:'size',a:1,b:1.2,ping:true,pre:{pmode:2,tr:2,fade:0.5,pint:1.1,y:0.34},c:'Image: your pictures, changing by themselves'},
+  {on:['img'],p:'rot',a:0,b:70,pre:{pmode:1,upright:true,size:1.1,y:0.36},c:'All + Upright: a Ferris wheel of pictures'}];
 const STEP_T=3.6;
 function attSet(t,p,v){cfg[t][p]=v;const d=document.querySelector('#adj [data-p='+p+']');if(d&&t===target()){const i=d.querySelector('input');i.value=v;setP(i)}if(p==='bri')applyBri()}
 function attTick(now){
@@ -773,8 +779,14 @@ function attTick(now){
   if(st.p==='pos'){const a=u*Math.PI*2;cfg[t].x=0.5+0.22*Math.cos(a);cfg[t].y=0.42+0.14*Math.sin(a)}
   else attSet(t,st.p,st.a+(st.b-st.a)*(st.ping?Math.sin(Math.PI*u):e));
 }
+let demoPics=[];
+function makeDemoPics(){if(demoPics.length)return;
+  [['#ff6a88','#ffd36e','☾'],['#5ee7df','#4062ff','✦'],['#9cff7a','#14a37f','◎'],['#c58bff','#ff5ec8','♪']].forEach(([a,b,ch])=>{
+    const c=document.createElement('canvas');c.width=c.height=320;const x=c.getContext('2d'),gr=x.createLinearGradient(0,0,320,320);gr.addColorStop(0,a);gr.addColorStop(1,b);
+    x.fillStyle=gr;x.beginPath();x.roundRect(10,10,300,300,48);x.fill();x.fillStyle='rgba(255,255,255,.92)';x.font='170px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(ch,160,172);
+    const im=new Image();const p={url:'',im,ok:false};im.onload=()=>{p.ok=true};im.src=c.toDataURL();demoPics.push(p)})}
 function startAttract(){
-  if(att||src||voiceOn)return;att=true;attStep=-1;attT0=performance.now();
+  if(att||src||voiceOn)return;att=true;attStep=-1;attT0=performance.now();try{makeDemoPics()}catch(e){}
   attSnap={cfg:JSON.stringify(cfg),order:[...order]};
   const m=$('msg');m.style.display='';m.classList.add('top');
   m.innerHTML='<b>Schumai</b><br><button class="start">▶ Start</button><br><span id="cap"></span><div class="cr">© 2026 Studio T2R0</div>';
