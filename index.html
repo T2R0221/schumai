@@ -694,7 +694,7 @@ const DRAW={
       g.beginPath();
       for(let i=0;i<=N;i++){const a=i/N*Math.PI*2-Math.PI/2;const v=tbuf[(i%N)*step]*s.gain*(s.amp??1);const r=R*(1+lvl*0.3)+v*R*0.9;
         const x=Math.cos(a)*r,y=Math.sin(a)*r;i?g.lineTo(x,y):g.moveTo(x,y)}
-      g.strokeStyle=`hsla(${h+pass*40},90%,${55+lvl*25}%,${pass?0.35:0.9})`;g.lineWidth=(pass?10:2.2)*DPR;g.stroke();
+      g.strokeStyle=`hsla(${h+pass*40},100%,${48+lvl*12}%,${pass?0.35:0.9})`;   /* 明るすぎると重なって白っぽくなるので 48〜60% */g.lineWidth=(pass?10:2.2)*DPR;g.stroke();
     }
     const gr=g.createRadialGradient(0,0,0,0,0,R*0.9);gr.addColorStop(0,`hsla(${h},90%,60%,${0.25*lvl})`);gr.addColorStop(1,'transparent');
     g.fillStyle=gr;g.beginPath();g.arc(0,0,R*0.9,0,Math.PI*2);g.fill();
@@ -721,7 +721,7 @@ const DRAW={
     for(let pass=0;pass<2;pass++){
       g.beginPath();
       for(let i=0;i<L;i++){const x=x0+i*step,y=-waveHist[i]*A;i?g.lineTo(x,y):g.moveTo(x,y)}
-      g.strokeStyle=`hsla(${h+pass*40},90%,${55+lvl*25}%,${pass?0.2:0.9})`;g.lineWidth=(pass?5:1.3)*DPR;g.stroke();
+      g.strokeStyle=`hsla(${h+pass*40},100%,${54+lvl*12}%,${pass?0.2:0.9})`;g.lineWidth=(pass?5:1.3)*DPR;g.stroke();
     }
   },
   img(g,s,lvl,h){
@@ -764,7 +764,7 @@ const DRAW={
     const R=Math.min(W,H)*0.3*s.size/Math.sqrt(pk*0.25)*(s.gain/1.5),d=Math.floor(ac?ac.sampleRate/440:100),N=Math.min(2048,tbuf.length-d);
     g.beginPath();
     for(let i=0;i<N;i++){const x=tbuf[i]*R,y=-tbuf[i+d]*R;i?g.lineTo(x,y):g.moveTo(x,y)}
-    g.strokeStyle=`hsla(${h},95%,${55+lvl*20}%,0.55)`;g.lineWidth=1.6*DPR;g.stroke();
+    g.strokeStyle=`hsla(${h},100%,${50+lvl*12}%,0.7)`;g.lineWidth=1.6*DPR;g.stroke();
   }
 };
 function drawFlow(bg,s,h){
