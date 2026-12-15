@@ -66,8 +66,8 @@
   .trk input::-webkit-slider-thumb{-webkit-appearance:none;width:6px;height:22px;margin-top:1px;border-radius:3px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 5px rgba(255,255,255,.5)}
   .trk input::-moz-range-thumb{width:6px;height:22px;border:0;border-radius:3px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
   /* 2列のときは Brightness を Hue の真下に */
-  .sl[data-p=gain]{order:1}.sl[data-p=trail]{order:2}.sl[data-p=hue]{order:3}.sl[data-p=size]{order:4}.sl[data-p=bri]{order:5}.sl[data-p=rot]{order:6}
-  .seg{order:7;grid-column:1/-1}.segb{display:flex;gap:4px;flex:1}.segb button{flex:1;padding:4px 6px;font-size:12px}
+  .sl[data-p=gain]{order:1}.sl[data-p=trail]{order:2}.sl[data-p=hue]{order:3}.sl[data-p=size]{order:4}.sl[data-p=bri]{order:5}.sl[data-p=rot]{order:6}.sl[data-p=dens]{order:7}
+  .seg{order:8;grid-column:1/-1}.segb{display:flex;gap:4px;flex:1}.segb button{flex:1;padding:4px 6px;font-size:12px}
   #msg{position:fixed;top:35%;left:0;right:0;text-align:center;font-size:16px;line-height:1.8;padding:0 24px}
   #msg b{font-size:24px;font-weight:600;letter-spacing:.05em}
   #msg.top{top:calc(14px + env(safe-area-inset-top));text-shadow:0 1px 8px #000,0 0 2px #000;font-size:14px;line-height:1.6;pointer-events:none}
@@ -107,6 +107,7 @@
       <label class="sl" data-p="bri"><span>Brightness</span><div class="trk bri"><input type="range" min="0.2" max="2.5" step="0.05"></div></label>
       <label class="sl" data-p="size"><span>Size</span><div class="trk circles"><input type="range" min="0.3" max="2.5" step="0.05"></div></label>
       <label class="sl" data-p="rot"><span>Rotation</span><div class="trk bow"><i class="zero"></i><input type="range" min="-180" max="180" step="1"></div><button id="bRot0" class="z0" title="Speed 0">0</button><button id="bAng0" class="z0" title="Angle 0°">0°</button></label>
+      <label class="sl" data-p="dens"><span>Density</span><div class="trk comet"><input type="range" min="0.3" max="5" step="0.1"></div></label>
       <div class="sl seg" id="styleRow"><span>Style</span><div class="segb"><button data-v="0">Words</button><button data-v="1">Sounds</button><button data-v="2">Translate</button></div></div>
     </div>
   </div>
@@ -141,8 +142,8 @@ const MODES=[['ring','Ring'],['bars','Spectrum'],['orbit','Phase'],['flow','Flow
 const NAME=Object.fromEntries(MODES);
 // 見せ方ごとの調整値。回転は1秒あたりの角度（0で止まる、マイナスで逆回り）
 const DEF={gain:1.5,trail:0.82,hue:0,size:1,rot:0,bri:1,x:0.5,y:0.5};   // x,y＝中心の位置（画面に対する割合）
-const HIDE={flow:['trail','rot']};   // 流れ（背景）には残像・回転なし。大きさ＝表示する周波数の範囲
-const DEFM={wave:{trail:0},text:{trail:0,style:0}};   // Text の style：0 Words／1 Sounds／2 Translate   // オシロは流れる線なので残像なしが基本
+const HIDE={flow:['trail','rot','dens'],ring:['dens'],bars:['dens'],orbit:['dens'],wave:['dens']};   // Density（言葉の量）は Text だけ   // 流れ（背景）には残像・回転なし。大きさ＝表示する周波数の範囲
+const DEFM={wave:{trail:0},text:{trail:0,style:0,dens:1}};   // Text の style：0 Words／1 Sounds／2 Translate   // オシロは流れる線なので残像なしが基本
 const def=k=>({...DEF,...(DEFM[k]||{})});
 let cfg={};MODES.forEach(([k])=>cfg[k]=def(k));
 try{const sv=JSON.parse(localStorage.getItem('sv-cfg')||'null');if(sv)for(const k in cfg)Object.assign(cfg[k],sv[k]||{})}catch(e){}
@@ -392,20 +393,22 @@ const DRAW={
     const now=performance.now()/1000,dt=Math.min(0.1,now-(this.t||now));this.t=now;
     const style=s.style||0;if(style!==this.style){words=[];this.style=style}
     const onset=feat.flux>0.06*1.5/s.gain&&lvl>0.05;if(onset)feat.onsets.push(now);
-    const speed=180*DPR,LANES=5,laneH=76*s.size*DPR,edge=Math.hypot(W,H)/2+Math.hypot(P.text.x-W/2,P.text.y-H/2);
+    // Density：言葉の量。上げると段の数・出る間隔・同時に出せる数が増え、弾幕のようになる（段ごとに入りきってから次を出すので重ならない）
+    const D=s.dens||1,speed=180*DPR,laneH=76*s.size*DPR,LANES=Math.max(3,Math.min(Math.floor(H*0.92/laneH),Math.round(5*D))),edge=Math.hypot(W,H)/2+Math.hypot(P.text.x-W/2,P.text.y-H/2);
     const spawn=(wd,big,li)=>{
       const fs=(24+30*Math.max(lvl,big?0.6:0))*s.size*DPR*(style===1?1.2:1);g.font=`600 ${fs}px ${wd.font}`;const wid=g.measureText(wd.txt).width,dir=RTL.has(li)?1:-1;
       // 入口が空いているレーンを選ぶ（同じ向きの前の言葉が入りきっていること）
-      const free=[...Array(dir>0?LANES-1:LANES).keys()].filter(L=>words.every(w=>w.lane!==L||w.dir!==dir||(dir<0?w.x+w.wid/2<edge-fs:w.x-w.wid/2>-edge+fs)));
+      // 逆向きの言葉がいる段は使わない（すれ違いで重ならないように）。同じ向きなら前の言葉が入りきっていること
+      const free=[...Array(LANES).keys()].filter(L=>words.every(w=>w.lane!==L||(w.dir===dir&&(dir<0?w.x+w.wid/2<edge-fs:w.x-w.wid/2>-edge+fs))));
       if(!free.length)return;lastWord=now;const lane=one(free);
-      words.push({...wd,li,fs,wid,dir,lane,x:dir<0?edge+wid/2:-edge-wid/2,y:(lane-(LANES-1)/2)*laneH+(dir>0?laneH/2:0),t0:now,dh:(Math.random()-0.5)*60,sw:now})};
+      words.push({...wd,li,fs,wid,dir,lane,x:dir<0?edge+wid/2:-edge-wid/2,y:(lane-(LANES-1)/2)*laneH,t0:now,dh:(Math.random()-0.5)*60,sw:now})};
     const pickLi=c=>rnd(c.length);
     const put=(c,big)=>{const li=pickLi(c);spawn({c:style===2?c:null,txt:txtOf(c,li),font:FONTS.at(li)},big,li)};
     // 挨拶：鳴り始め／鳴り終わり（Sounds では出さない）
     if(lvl>0.08){if(feat.quiet>1.5&&style!==1)put(one(GREET.start),true);feat.quiet=0;feat.active=true}
     else if(lvl<0.03){feat.quiet+=dt;if(feat.active&&feat.quiet>1.5){feat.active=false;if(style!==1)put(one(GREET.end),true)}}
-    const gap=onset?0.5:1.6;
-    if(now-lastWord>gap&&words.length<14&&(onset||lvl>0.02)){
+    const gap=(onset?0.5:1.6)/D;
+    if(now-lastWord>gap&&words.length<Math.round(14*D)&&(onset||lvl>0.02)){
       if(style===1){const opts=seqToScripts(soundSeq(lvl,onset)),k=rnd(opts.length),[txt,font]=opts.at(k);spawn({txt,font},false,0)}
       else put(pickConcept(lvl),false);
     }
@@ -495,6 +498,7 @@ const STEPS=[
   {on:['orbit'],p:'gain',a:1.5,b:3.2,ping:true,c:'Sensitivity'},
   {on:['orbit','flow'],p:'size',a:1,b:0.4,c:'Flow: background spectrum'},
   {on:['text'],p:'size',a:1,b:1.5,ping:true,c:'Text: words the sound suggests'},
+  {on:['text'],p:'dens',a:1,b:4,ping:true,c:'Density: a flood of words'},
   {on:['text'],p:'style',a:1,b:1,c:'Text · Sounds: the sound as made-up words'},
   {on:['text'],p:'style',a:2,b:2,c:'Text · Translate: one word through 10 languages'}];
 const STEP_T=3.6;
