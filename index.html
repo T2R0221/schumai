@@ -116,6 +116,8 @@
   #presets .ps{min-width:34px;padding-left:0;padding-right:0;opacity:.45}
   #presets .ps.has{opacity:1;border-color:rgba(160,220,170,.6)}
   #presets.saving .ps{opacity:1;border-color:rgba(255,210,110,.8);border-style:dashed}
+  #presets .ps.cur{background:rgba(110,230,160,.35);border-color:#8fe9b0;color:#fff;box-shadow:0 0 10px rgba(110,230,160,.6)}   /* いま呼び出している番号 */
+  #presets .ps.cur.mod{background:rgba(110,230,160,.12);box-shadow:none;border-style:dashed}   /* 呼び出したあと調整を変えた */
   #bSave.on{background:rgba(255,210,110,.25);border-color:rgba(255,210,110,.7)}
   input[type=file]{display:none}
   /* iPhone など狭い画面 */
@@ -151,6 +153,11 @@
   <div class="pghead"><span>#</span><span>Picture</span><span>Change</span><span>Time</span><span>Hold</span><span></span></div>
   <div id="pgList"></div>
   <p class="note">Each step shows one picture with its own change. Time = seconds to change, Hold = seconds to stay (Beat = next on an attack). The steps play in a loop. Next ▶ jumps to the next step. Saved in this browser.</p>
+</div></div>
+<div id="saveSheet" class="sheet" hidden><div class="card" style="width:min(320px,100%)">
+  <div class="head"><span class="ttl" id="saveTtl">Save to 1?</span></div>
+  <p class="note" id="saveNote" style="margin:0 0 10px"></p>
+  <div class="head" style="justify-content:flex-end;margin:0"><button id="saveNo">Cancel</button><button id="saveYes" class="on">Save</button></div>
 </div></div>
 <div id="toast" hidden></div>
 <div id="ui">
@@ -231,7 +238,7 @@ let cfg={};MODES.forEach(([k])=>cfg[k]=def(k));
 try{const sv=JSON.parse(localStorage.getItem('sv-cfg')||'null');if(sv)for(const k in cfg)Object.assign(cfg[k],sv[k]||{})}catch(e){}
 if(cfg.text.style===2)cfg.text.style=0;   // Voice は自動では始めない（押したときだけ）
 function applyBri(){for(const k in cfg){const c=document.getElementById('cv-'+k);if(!c)continue;const f=[];if(cfg[k].bri!==1)f.push(`brightness(${cfg[k].bri})`);if(k==='img'&&cfg[k].hue)f.push(`hue-rotate(${cfg[k].hue}deg)`);c.style.filter=f.join(' ')}}
-function save(){applyBri();if(typeof att!=='undefined'&&att)return;try{localStorage.setItem('sv-cfg',JSON.stringify(cfg))}catch(e){}}
+function save(){applyBri();if(typeof att!=='undefined'&&att)return;if(window.markPresetMod)markPresetMod();try{localStorage.setItem('sv-cfg',JSON.stringify(cfg))}catch(e){}}
 let svT;function saveSoon(){clearTimeout(svT);svT=setTimeout(save,500)}
 
 const C={},X={};MODES.forEach(([k])=>{C[k]=$('cv-'+k);X[k]=C[k].getContext('2d')});
@@ -340,7 +347,7 @@ MODES.forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l
     if(!order.includes(k)){order.push(k);clr(k);if(k==='wave')waveHist.length=0;if(k==='text')words=[];if(k==='img'&&!pics.length&&!att)$('imgFile').click()}
     else if(k!==target()){order=order.filter(m=>m!==k);order.push(k)}
     else{order.pop();clr(k)}
-    upd()};$('modes').appendChild(b)});
+    if(window.markPresetMod&&!att)markPresetMod();upd()};$('modes').appendChild(b)});
 // Text 専用の Style 切り替え（Words／Sounds／Voice）
 document.querySelectorAll('#styleRow button').forEach(b=>b.onclick=()=>setStyle(+b.dataset.v));
 function upd(){
@@ -831,12 +838,21 @@ function stopAttract(){
 let presets=[];try{presets=JSON.parse(localStorage.getItem('sv-presets')||'[]')}catch(e){}
 let saving=false;
 function setSaving(v){saving=v;$('bSave').classList.toggle('on',v);$('presets').classList.toggle('saving',v);$('bSave').textContent=v?'Pick 1–5':'Save'}
-function drawPresets(){[...$('presets').querySelectorAll('.ps')].forEach((b,i)=>b.classList.toggle('has',!!presets[i]))}
+function drawPresets(){[...$('presets').querySelectorAll('.ps')].forEach((b,i)=>{b.classList.toggle('has',!!presets[i]);b.classList.toggle('cur',i===curPreset);b.classList.toggle('mod',i===curPreset&&curMod)})}
 for(let i=0;i<5;i++){const b=document.createElement('button');b.className='ps';b.textContent=i+1;$('presets').insertBefore(b,$('bSave'));
-  b.onclick=()=>{if(saving){presets[i]={cfg:JSON.parse(JSON.stringify(cfg)),order:[...order]};try{localStorage.setItem('sv-presets',JSON.stringify(presets))}catch(e){}setSaving(false);drawPresets()}
-    else loadPreset(i)}}
-function loadPreset(i){const p=presets[i];if(!p)return;
-  MODES.forEach(([k])=>{cfg[k]={...def(k),...(p.cfg[k]||{})};clr(k)});order=[...p.order];for(const k in ang)ang[k]=orbA[k]=0;waveHist.length=0;const vs=cfg.text.style;cfg.text.style=voiceOn?2:0;setStyle(vs);save();upd();applyBri()}
+  b.onclick=()=>{if(saving)askSave(i);else loadPreset(i)}}
+// 保存は確認してから（上書きのときはそう書く）
+let saveTo=-1,curPreset=-1,curMod=false,presetLoading=false;
+function askSave(i){saveTo=i;$('saveTtl').textContent=(presets[i]?'Overwrite ':'Save to ')+(i+1)+'?';
+  $('saveNote').textContent=presets[i]?'Preset '+(i+1)+' already has settings. They will be replaced with the current ones.':'The current settings of all views will be saved to '+(i+1)+'.';
+  $('saveSheet').hidden=false}
+$('saveYes').onclick=()=>{const i=saveTo;if(i<0)return;presets[i]={cfg:JSON.parse(JSON.stringify(cfg)),order:[...order]};try{localStorage.setItem('sv-presets',JSON.stringify(presets))}catch(e){}
+  $('saveSheet').hidden=true;setSaving(false);curPreset=i;curMod=false;drawPresets();toast('Saved to '+(i+1))};
+$('saveNo').onclick=()=>{$('saveSheet').hidden=true;setSaving(false)};
+$('saveSheet').onclick=e=>{if(e.target.id==='saveSheet'){$('saveSheet').hidden=true;setSaving(false)}};
+function markPresetMod(){if(curPreset>=0&&!presetLoading&&!curMod){curMod=true;drawPresets()}}
+function loadPreset(i){const p=presets[i];if(!p)return;presetLoading=true;curPreset=i;curMod=false;
+  MODES.forEach(([k])=>{cfg[k]={...def(k),...(p.cfg[k]||{})};clr(k)});order=[...p.order];for(const k in ang)ang[k]=orbA[k]=0;waveHist.length=0;const vs=cfg.text.style;cfg.text.style=voiceOn?2:0;setStyle(vs);save();upd();applyBri();presetLoading=false;drawPresets()}
 $('bSave').onclick=()=>setSaving(!saving);
 drawPresets();
 // Stop：入力・デモ音・曲を止めて開始画面（デモ表示）に戻る
