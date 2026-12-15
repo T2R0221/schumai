@@ -545,10 +545,14 @@ const DRAW={
   },
   wave(g,s,lvl,h){
     // 流れと同じ速さで右から左へ流れる波形（オシロ風）。中心・回転・大きさはリングと同じ扱い
-    const PER=3,step=3*DPR/PER,span=W*s.size,n=Math.ceil(span/step)+PER,A=Math.min(W,H)*0.3*s.size/pk*(s.gain/1.5),seg=Math.min(tbuf.length,800);
+    // 線は画面の端から端まで届く長さにする（中心を動かしても、回しても、公転しても端が見えないように）。足りない昔の分は0（平らな線）で埋める
+    const off=Math.hypot(P.wave.x-W/2,P.wave.y-H/2)+(s.orbR||0)*Math.min(W,H);
+    // 新しい音が入る右端：回していないときは画面の右端ちょうど（遅れが出ないように）。回しているときは画面の外まで
+    const Rf=Math.hypot(W,H)/2+off+4*DPR,still=!s.rot&&!s.orbR&&Math.abs(Math.sin(ang.wave))<1e-3&&Math.cos(ang.wave)>0,xEnd=still?W-P.wave.x+2*DPR:Rf;
+    const PER=3,step=3*DPR/PER,span=xEnd+Rf,n=Math.ceil(span/step)+PER,A=Math.min(W,H)*0.3*s.size/pk*(s.gain/1.5),seg=Math.min(tbuf.length,800);
     for(let j=0;j<PER;j++)waveHist.push(tbuf[tbuf.length-seg+Math.floor(j*seg/PER)]);
-    if(waveHist.length>n)waveHist.splice(0,waveHist.length-n);
-    const L=waveHist.length,x0=span/2-L*step;
+    if(waveHist.length>n)waveHist.splice(0,waveHist.length-n);else if(waveHist.length<n)waveHist.unshift(...new Array(n-waveHist.length).fill(0));
+    const L=waveHist.length,x0=xEnd-L*step;
     for(let pass=0;pass<2;pass++){
       g.beginPath();
       for(let i=0;i<L;i++){const x=x0+i*step,y=-waveHist[i]*A;i?g.lineTo(x,y):g.moveTo(x,y)}
