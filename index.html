@@ -93,6 +93,7 @@
   #plTime{font-size:12px;color:#aab;font-variant-numeric:tabular-nums;min-width:82px}
   #plName{font-size:11px;color:#889;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #plLoop.on{background:rgba(120,200,255,.25);border-color:rgba(120,200,255,.6)}
+  #bTint.on,#bHueAuto.on{background:rgba(120,200,255,.25);border-color:rgba(120,200,255,.6)}
   #bUpright.on,#bProgBar.on,#bAutoBar.on{background:rgba(120,200,255,.25);border-color:rgba(120,200,255,.6)}
   .pghead,.pgrow{display:grid;grid-template-columns:22px 1.3fr 1.2fr .8fr .9fr 28px;gap:4px;align-items:center}
   .pghead{font-size:11px;color:#889;margin:8px 0 4px}
@@ -166,7 +167,7 @@
     <div class="sliders">
       <label class="sl" data-p="gain"><span>Sensitivity</span><div class="trk meter"><input type="range" min="0.2" max="8" step="0.1"></div></label>
       <label class="sl" data-p="trail"><span>Trail</span><div class="trk comet"><input type="range" min="0" max="0.97" step="0.01"></div></label>
-      <label class="sl" data-p="hue"><span>Hue</span><div class="trk hue"><input type="range" min="-180" max="180" step="1"></div></label>
+      <label class="sl" data-p="hue"><span>Hue</span><div class="trk hue"><input type="range" min="-180" max="180" step="1"></div><button id="bTint" class="z0" title="Image: color the picture with the Hue">Tint</button><button id="bHueAuto" class="z0" title="Colors change by themselves">Cycle</button></label>
       <label class="sl" data-p="bri"><span>Brightness</span><div class="trk bri"><input type="range" min="0.2" max="2.5" step="0.05"></div></label>
       <label class="sl" data-p="size"><span>Size</span><div class="trk circles"><input type="range" min="0.3" max="2.5" step="0.05"></div><button id="bPulse" class="z0" title="Size pulses with the sound">Pulse</button></label>
       <label class="sl" data-p="amp"><span>Amplitude</span><div class="trk ampw"><input type="range" min="0" max="3" step="0.05"></div></label>
@@ -237,7 +238,7 @@ const def=k=>({...DEF,...(DEFM[k]||{})});
 let cfg={};MODES.forEach(([k])=>cfg[k]=def(k));
 try{const sv=JSON.parse(localStorage.getItem('sv-cfg')||'null');if(sv)for(const k in cfg)Object.assign(cfg[k],sv[k]||{})}catch(e){}
 if(cfg.text.style===2)cfg.text.style=0;   // Voice は自動では始めない（押したときだけ）
-function applyBri(){for(const k in cfg){const c=document.getElementById('cv-'+k);if(!c)continue;const f=[];if(cfg[k].bri!==1)f.push(`brightness(${cfg[k].bri})`);if(k==='img'&&cfg[k].hue)f.push(`hue-rotate(${cfg[k].hue}deg)`);c.style.filter=f.join(' ')}}
+function applyBri(){for(const k in cfg){const c=document.getElementById('cv-'+k);if(!c)continue;const f=[];if(cfg[k].bri!==1)f.push(`brightness(${cfg[k].bri})`);if(k==='img'&&cfg[k].hue&&!cfg[k].tint)f.push(`hue-rotate(${cfg[k].hue}deg)`);c.style.filter=f.join(' ')}}
 function save(){applyBri();if(typeof att!=='undefined'&&att)return;if(window.markPresetMod)markPresetMod();try{localStorage.setItem('sv-cfg',JSON.stringify(cfg))}catch(e){}}
 let svT;function saveSoon(){clearTimeout(svT);svT=setTimeout(save,500)}
 
@@ -356,7 +357,7 @@ function upd(){
   const t=target();$('bAdj').disabled=!t;if(!t){$('adjName').textContent='—';showAdj(false);return}
   $('tName').innerHTML='Adjusting: <b>'+NAME[t]+'</b>';$('adjName').textContent=NAME[t];
   $('styleRow').style.display=target()==='text'?'':'none';document.querySelectorAll('#styleRow button').forEach(b=>b.classList.toggle('on',+b.dataset.v===(cfg.text.style||0)));
-  $('langRow').style.display=t==='text'?'':'none';$('bPulse').style.display=t==='flow'?'none':'';$('bPulse').classList.toggle('on',!!cfg[t].pulse);$('imgRow').style.display=$('picRow').style.display=$('picHintRow').style.display=$('trRow').style.display=t==='img'?'':'none';$('picSec').hidden=!order.includes('img');if(t==='img'&&window.drawPics)drawPics();if(window.langReady){$('bLang').textContent=langLabel();$('bVoice').classList.toggle('live',voiceOn)}
+  $('langRow').style.display=t==='text'?'':'none';$('bPulse').style.display=t==='flow'?'none':'';$('bTint').style.display=t==='img'?'':'none';$('bTint').classList.toggle('on',!!cfg.img.tint);$('bHueAuto').classList.toggle('on',!!cfg[t].hueAuto);$('bPulse').classList.toggle('on',!!cfg[t].pulse);$('imgRow').style.display=$('picRow').style.display=$('picHintRow').style.display=$('trRow').style.display=t==='img'?'':'none';$('picSec').hidden=!order.includes('img');if(t==='img'&&window.drawPics)drawPics();if(window.langReady){$('bLang').textContent=langLabel();$('bVoice').classList.toggle('live',voiceOn)}
   document.querySelectorAll('#adj [data-p]').forEach(d=>{const p=d.dataset.p;d.style.display=(HIDE[t]||[]).includes(p)?'none':'';d.querySelector('input').value=cfg[t][p];setP(d.querySelector('input'))});
 }
 // 調整の小窓：Adjust で開閉。開いている間は操作パネルを隠さない
@@ -380,12 +381,20 @@ function setP(i){const t=i.parentNode,p=(i.value-i.min)/(i.max-i.min)*100;let lo
   else if(t.classList.contains('bow')){lo=Math.min(50,p);hi=Math.max(50,p)}
   t.style.setProperty('--lo',lo+'%');t.style.setProperty('--hi',hi+'%')}
 $('bReset').onclick=()=>{const t=target();if(!t)return;cfg[t]=def(t);if(t in ang){ang[t]=0;orbA[t]=0}save();upd()};
+$('bHueAuto').onclick=e=>{e.preventDefault();const t=target();if(!t)return;cfg[t].hueAuto=!cfg[t].hueAuto;if(!cfg[t].hueAuto)hueT[t]=0;save();upd()};
+$('bTint').onclick=e=>{e.preventDefault();cfg.img.tint=!cfg.img.tint;save();upd()};
 $('bPulse').onclick=e=>{e.preventDefault();const t=target();if(!t)return;cfg[t].pulse=!cfg[t].pulse;save();upd()};
 $('bOrb0').onclick=e=>{e.preventDefault();const t=target();if(!t)return;cfg[t].orb=0;const i=document.querySelector('#adj [data-p=orb] input');i.value=0;setP(i);save()};
 // ── Image：画像を取り込む（長い辺を1200pxまでに縮めて、ブラウザに保存）──
 // 画像は何枚でも（最大30枚）。長い辺を1000pxまでに縮めて、ブラウザ内のデータベース（IndexedDB）に保存
 // One＝選んだ1枚／All＝全部を中心のまわりに並べる／Slide＝音の立ち上がりごと（なければ4秒ごと）に次の画像へ
 var pics=[];
+// Tint：描く大きさの小さなキャンバスで「画像×色（乗算）」を作り、画像の形（透明）で切り抜く
+const tintC=document.createElement('canvas'),tintG=tintC.getContext('2d');
+function tinted(im,col,w,h){w=Math.max(1,Math.round(w));h=Math.max(1,Math.round(h));if(tintC.width!==w||tintC.height!==h){tintC.width=w;tintC.height=h}
+  tintG.globalCompositeOperation='source-over';tintG.clearRect(0,0,w,h);tintG.drawImage(im,0,0,w,h);
+  tintG.globalCompositeOperation='multiply';tintG.fillStyle=col;tintG.fillRect(0,0,w,h);
+  tintG.globalCompositeOperation='destination-in';tintG.drawImage(im,0,0,w,h);return tintC}
 const IDB={db:null,open(){return new Promise((res,rej)=>{const r=indexedDB.open('schumai',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(this.db=r.result);r.onerror=()=>rej(r.error)})},
   async get(k){try{const db=this.db||await this.open();return await new Promise(res=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(undefined)})}catch(e){return undefined}},
   async set(k,v){try{const db=this.db||await this.open();return await new Promise(res=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>res(true);t.onerror=()=>res(false)})}catch(e){return false}}};
@@ -450,6 +459,7 @@ $('imgFile').onchange=async e=>{const fs=[...e.target.files];e.target.value='';i
   if(added){cfg.img.psel=pics.length-added;save();savePics();drawPics()}};
 upd();applyBri();
 
+const hueT={ring:0,bars:0,orbit:0,wave:0,text:0,img:0,flow:0};   // Hue の Auto：時間とともに色相を回す
 let hueTick=0,hue=200,lvlRaw=0,last=performance.now();const ang={ring:0,bars:0,orbit:0,wave:0,text:0,img:0},orbA={ring:0,bars:0,orbit:0,wave:0,text:0,img:0},cleaned={};
 let pk=0.05,slIdx=0,slPrev=0,slT=0;const lvAvg={ring:0,bars:0,orbit:0,wave:0,text:0,img:0};   // 波形の大きさの目安（Phase・Scope を入力の大きさによらず Ring と同じくらいの大きさにする。波の山の高さを約1.5秒でならした値。ゆらぎ（7.83Hz）の息づかいは残る）
 const waveHist=[];   // オシロ：1コマごとに波形の点を数個ずつためる（右から左へ流れる）
@@ -487,9 +497,11 @@ function frame(now){
     // Pulse：Size を中心に、音の大きさ（ふだんの大きさとの差）で大きく・小さくする
     const lv=Math.min(1,lvlRaw*s.gain);lvAvg[k]+=(lv-lvAvg[k])*Math.min(1,dt/2);
     const sz=s.pulse?s.size*Math.max(0.45,Math.min(1.9,1+1.4*(lv-lvAvg[k]))):s.size;
-    DRAW[k](g,sz===s.size?s:{...s,size:sz},lv,hue+s.hue);
+    if(s.hueAuto)hueT[k]=(hueT[k]+40*dt)%360;const hk=hue+s.hue+(s.hueAuto?hueT[k]:0);
+    if(k==='img'&&s.hueAuto&&!s.tint)C.img.style.filter=(s.bri!==1?`brightness(${s.bri}) `:'')+`hue-rotate(${s.hue+hueT.img}deg)`;   // 画像の色合い（Tint なし）も自動で
+    DRAW[k](g,sz===s.size?s:{...s,size:sz},lv,hk);
   }
-  if(order.includes('flow'))drawFlow(X.flow,cfg.flow,hue+cfg.flow.hue);
+  if(order.includes('flow')){if(cfg.flow.hueAuto)hueT.flow=(hueT.flow+40*dt)%360;drawFlow(X.flow,cfg.flow,hue+cfg.flow.hue+(cfg.flow.hueAuto?hueT.flow:0))}
 }
 // ── Text：音から連想する言葉を、10言語からランダムに表示 ──
 // 並び：日本語, 中国語, ロシア語, タイ語, 韓国語, ドイツ語, 英語, イタリア語, フランス語, スペイン語
@@ -718,8 +730,9 @@ const DRAW={
     const M=Math.min(W,H),now=performance.now()/1000,ready=pics.filter(p=>p.ok);
     if(!ready.length){g.strokeStyle='rgba(255,255,255,.35)';g.setLineDash([8*DPR,6*DPR]);g.lineWidth=1.5*DPR;const r=M*0.22*s.size;g.strokeRect(-r,-r,2*r,2*r);g.setLineDash([]);
       g.fillStyle='rgba(255,255,255,.6)';g.font=`${14*DPR}px -apple-system,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText('Adjust › Picture › Add…',0,0);return}
-    const put=(p,x,y,sz,al,up)=>{const k=sz/Math.max(p.im.width,p.im.height),w=p.im.width*k,hh=p.im.height*k;g.globalAlpha=al;
-      if(up){g.save();g.translate(x,y);g.rotate(-ang.img);g.drawImage(p.im,-w/2,-hh/2,w,hh);g.restore()}else g.drawImage(p.im,x-w/2,y-hh/2,w,hh);g.globalAlpha=1};   // up＝向きを水平に保つ（観覧車）
+    const col=`hsl(${h},100%,58%)`;
+    const put=(p,x,y,sz,al,up)=>{const k=sz/Math.max(p.im.width,p.im.height),w=p.im.width*k,hh=p.im.height*k;g.globalAlpha=al;const src=s.tint?tinted(p.im,col,w,hh):p.im;
+      if(up){g.save();g.translate(x,y);g.rotate(-ang.img);g.drawImage(src,-w/2,-hh/2,w,hh);g.restore()}else g.drawImage(src,x-w/2,y-hh/2,w,hh);g.globalAlpha=1};   // up＝向きを水平に保つ（観覧車）
     const n=pics.length,mode=s.pmode||0;
     if(mode===1){   // All：中心のまわりに円く並べる（1枚なら中央）
       const R=n>1?M*0.3*s.size:0,sz=M*s.size*(n>1?Math.max(0.12,0.4/Math.sqrt(n)):0.5);
