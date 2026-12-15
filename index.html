@@ -106,7 +106,7 @@
       <label class="sl" data-p="hue"><span>Hue</span><div class="trk hue"><input type="range" min="-180" max="180" step="1"></div></label>
       <label class="sl" data-p="bri"><span>Brightness</span><div class="trk bri"><input type="range" min="0.2" max="2.5" step="0.05"></div></label>
       <label class="sl" data-p="size"><span>Size</span><div class="trk circles"><input type="range" min="0.3" max="2.5" step="0.05"></div></label>
-      <label class="sl" data-p="rot"><span>Rotation</span><div class="trk bow"><i class="zero"></i><input type="range" min="-180" max="180" step="1"></div><button id="bRot0" class="z0" title="Rotation 0">0</button></label>
+      <label class="sl" data-p="rot"><span>Rotation</span><div class="trk bow"><i class="zero"></i><input type="range" min="-180" max="180" step="1"></div><button id="bRot0" class="z0" title="Speed 0">0</button><button id="bAng0" class="z0" title="Angle 0°">0°</button></label>
       <div class="sl seg" id="styleRow"><span>Style</span><div class="segb"><button data-v="0">Words</button><button data-v="1">Sounds</button><button data-v="2">Translate</button></div></div>
     </div>
   </div>
@@ -258,6 +258,8 @@ document.querySelectorAll('.trk').forEach(t=>{const d=document.createElement('di
 // 今の値を示す：外側を暗く。comet・circles・bri は左から値まで、bow は中央(0)から値まで。hue・meter は暗くしない
 // 「0」ボタン：Rotation を一度で0に（その角度で止まる）
 $('bRot0').onclick=e=>{e.preventDefault();const t=target();if(!t)return;cfg[t].rot=0;const i=document.querySelector('#adj [data-p=rot] input');i.value=0;setP(i);save()};
+// 「0°」ボタン：向きを最初の角度（0度）に戻す（回る速さは変えない）
+$('bAng0').onclick=e=>{e.preventDefault();const t=target();if(t&&t in ang)ang[t]=0};
 function setP(i){const t=i.parentNode,p=(i.value-i.min)/(i.max-i.min)*100;let lo=0,hi=100;
   if(t.classList.contains('comet')||t.classList.contains('circles')||t.classList.contains('bri'))hi=p;
   else if(t.classList.contains('bow')){lo=Math.min(50,p);hi=Math.max(50,p)}
