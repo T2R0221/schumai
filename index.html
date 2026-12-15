@@ -131,7 +131,7 @@
       <label class="sl" data-p="trail"><span>Trail</span><div class="trk comet"><input type="range" min="0" max="0.97" step="0.01"></div></label>
       <label class="sl" data-p="hue"><span>Hue</span><div class="trk hue"><input type="range" min="-180" max="180" step="1"></div></label>
       <label class="sl" data-p="bri"><span>Brightness</span><div class="trk bri"><input type="range" min="0.2" max="2.5" step="0.05"></div></label>
-      <label class="sl" data-p="size"><span>Size</span><div class="trk circles"><input type="range" min="0.3" max="2.5" step="0.05"></div></label>
+      <label class="sl" data-p="size"><span>Size</span><div class="trk circles"><input type="range" min="0.3" max="2.5" step="0.05"></div><button id="bPulse" class="z0" title="Size pulses with the sound">Pulse</button></label>
       <label class="sl" data-p="rot"><span>Rotation</span><div class="trk bow"><i class="zero"></i><input type="range" min="-180" max="180" step="1"></div><button id="bRot0" class="z0" title="Speed 0">0</button><button id="bAng0" class="z0" title="Angle 0°">0°</button></label>
       <label class="sl" data-p="orb"><span>Orbit</span><div class="trk bow"><i class="zero"></i><input type="range" min="-180" max="180" step="1"></div><button id="bOrb0" class="z0" title="Orbit speed 0">0</button></label>
       <label class="sl" data-p="orbR"><span>Orbit size</span><div class="trk circles"><input type="range" min="0" max="0.45" step="0.01"></div></label>
@@ -173,7 +173,7 @@ const NAME=Object.fromEntries(MODES);
 // 見せ方ごとの調整値。回転は1秒あたりの角度（0で止まる、マイナスで逆回り）
 const DEF={gain:1.5,trail:0.82,hue:0,size:1,rot:0,orb:0,orbR:0,bri:1,x:0.5,y:0.5};   // orb＝公転の速さ（度／秒）、orbR＝公転の半径（画面の短辺に対する割合）   // x,y＝中心の位置（画面に対する割合）
 const HIDE={flow:['trail','rot','orb','orbR','dens'],ring:['dens'],bars:['dens'],orbit:['dens'],wave:['dens'],text:['orb','orbR'],img:['dens']};   // Density（言葉の量）は Text だけ   // 流れ（背景）には残像・回転なし。大きさ＝表示する周波数の範囲
-const DEFM={wave:{trail:0},img:{trail:0},text:{trail:0,style:0,dens:1,langs:[],vlang:''}};   // Text の style：0 Words／1 Sounds／2 Voice（歌声を文字に）。langs＝表示する言語の番号（空＝Random Mix）   // オシロは流れる線なので残像なしが基本
+const DEFM={wave:{trail:0},img:{trail:0,pulse:true},text:{trail:0,style:0,dens:1,langs:[],vlang:''}};   // Text の style：0 Words／1 Sounds／2 Voice（歌声を文字に）。langs＝表示する言語の番号（空＝Random Mix）   // オシロは流れる線なので残像なしが基本
 const def=k=>({...DEF,...(DEFM[k]||{})});
 let cfg={};MODES.forEach(([k])=>cfg[k]=def(k));
 try{const sv=JSON.parse(localStorage.getItem('sv-cfg')||'null');if(sv)for(const k in cfg)Object.assign(cfg[k],sv[k]||{})}catch(e){}
@@ -275,7 +275,7 @@ function upd(){
   const t=target();$('bAdj').disabled=!t;if(!t){showAdj(false);return}
   $('tName').innerHTML='Adjusting: <b>'+NAME[t]+'</b>';
   $('styleRow').style.display=target()==='text'?'':'none';document.querySelectorAll('#styleRow button').forEach(b=>b.classList.toggle('on',+b.dataset.v===(cfg.text.style||0)));
-  $('langRow').style.display=t==='text'?'':'none';$('imgRow').style.display=t==='img'?'':'none';if(window.langReady){$('bLang').textContent=langLabel();$('bVoice').classList.toggle('live',voiceOn)}
+  $('langRow').style.display=t==='text'?'':'none';$('bPulse').style.display=t==='flow'?'none':'';$('bPulse').classList.toggle('on',!!cfg[t].pulse);$('imgRow').style.display=t==='img'?'':'none';if(window.langReady){$('bLang').textContent=langLabel();$('bVoice').classList.toggle('live',voiceOn)}
   document.querySelectorAll('#adj [data-p]').forEach(d=>{const p=d.dataset.p;d.style.display=(HIDE[t]||[]).includes(p)?'none':'';d.querySelector('input').value=cfg[t][p];setP(d.querySelector('input'))});
 }
 // 調整の小窓：Adjust で開閉。開いている間は操作パネルを隠さない
@@ -299,6 +299,7 @@ function setP(i){const t=i.parentNode,p=(i.value-i.min)/(i.max-i.min)*100;let lo
   else if(t.classList.contains('bow')){lo=Math.min(50,p);hi=Math.max(50,p)}
   t.style.setProperty('--lo',lo+'%');t.style.setProperty('--hi',hi+'%')}
 $('bReset').onclick=()=>{const t=target();if(!t)return;cfg[t]=def(t);if(t in ang){ang[t]=0;orbA[t]=0}save();upd()};
+$('bPulse').onclick=e=>{e.preventDefault();const t=target();if(!t)return;cfg[t].pulse=!cfg[t].pulse;save();upd()};
 $('bOrb0').onclick=e=>{e.preventDefault();const t=target();if(!t)return;cfg[t].orb=0;const i=document.querySelector('#adj [data-p=orb] input');i.value=0;setP(i);save()};
 // ── Image：画像を取り込む（長い辺を1200pxまでに縮めて、ブラウザに保存）──
 let picEl=null;
@@ -313,7 +314,7 @@ $('imgFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Im
 upd();applyBri();
 
 let hueTick=0,hue=200,lvlRaw=0,last=performance.now();const ang={ring:0,bars:0,orbit:0,wave:0,text:0,img:0},orbA={ring:0,bars:0,orbit:0,wave:0,text:0,img:0},cleaned={};
-let pk=0.05;   // 波形の大きさの目安（Phase・Scope を入力の大きさによらず Ring と同じくらいの大きさにする。波の山の高さを約1.5秒でならした値。ゆらぎ（7.83Hz）の息づかいは残る）
+let pk=0.05;const lvAvg={ring:0,bars:0,orbit:0,wave:0,text:0,img:0};   // 波形の大きさの目安（Phase・Scope を入力の大きさによらず Ring と同じくらいの大きさにする。波の山の高さを約1.5秒でならした値。ゆらぎ（7.83Hz）の息づかいは残る）
 const waveHist=[];   // オシロ：1コマごとに波形の点を数個ずつためる（右から左へ流れる）
 function frame(now){
   requestAnimationFrame(frame);
@@ -323,7 +324,7 @@ function frame(now){
   if(!tbuf)return;
   // 音量（RMS）と重心周波数による色相（全体共通）
   let rms=0,cp=0;for(let i=0;i<tbuf.length;i++){rms+=tbuf[i]*tbuf[i];const a=Math.abs(tbuf[i]);if(a>cp)cp=a}rms=Math.sqrt(rms/tbuf.length);
-  pk=Math.max(0.03,pk+(cp-pk)*Math.min(1,dt/1.5));
+  pk=Math.max(0.005,pk+(cp-pk)*Math.min(1,dt/1.5));
   lvlRaw+=(rms*4-lvlRaw)*0.15;
   let num=0,den=0;for(let i=2;i<fbuf.length/4;i++){num+=i*fbuf[i];den+=fbuf[i]}
   const cen=den?num/den:20;
@@ -344,7 +345,10 @@ function frame(now){
     // 公転：中心（P）のまわりを半径 orbR で回る。速さ0でその位置に止まる
     const oR=(s.orbR||0)*Math.min(W,H);
     g.globalCompositeOperation=k==='img'?'source-over':'lighter';g.translate(P[k].x+Math.cos(orbA[k]-Math.PI/2)*oR,P[k].y+Math.sin(orbA[k]-Math.PI/2)*oR);g.rotate(ang[k]);   // 回転を0にすると、その角度で止まる
-    DRAW[k](g,s,Math.min(1,lvlRaw*s.gain),hue+s.hue);
+    // Pulse：Size を中心に、音の大きさ（ふだんの大きさとの差）で大きく・小さくする
+    const lv=Math.min(1,lvlRaw*s.gain);lvAvg[k]+=(lv-lvAvg[k])*Math.min(1,dt/2);
+    const sz=s.pulse?s.size*Math.max(0.45,Math.min(1.9,1+1.4*(lv-lvAvg[k]))):s.size;
+    DRAW[k](g,sz===s.size?s:{...s,size:sz},lv,hue+s.hue);
   }
   if(order.includes('flow'))drawFlow(X.flow,cfg.flow,hue+cfg.flow.hue);
 }
@@ -407,6 +411,14 @@ const pickWord=L=>wordOf(pickConcept(L));
 const LN=['日本語','中文','Русский','ไทย','한국어','Deutsch','English','Italiano','Français','Español','العربية','हिन्दी'];
 const langsOn=()=>{const a=cfg.text.langs||[];return a.length?a:null};
 // 言葉の中から、選んだ言語のどれかを選ぶ（その言葉に選んだ言語がなければ -1＝出さない）
+// 言語ごとの文字の集まり（WORDS と挨拶に出てくる文字。記号・空白・| は除く）。結合文字（タイ語の母音記号、デーヴァナーガリーの母音記号など）は別に分け、子音のあとにだけ付ける
+const CHARS=[...Array(12)].map(()=>({base:new Set(),mark:new Set()}));
+for(const list of [...Object.values(WORDS),...Object.values(GREET)])for(const c of list)c.forEach((w,li)=>{if(li>11)return;for(const ch of w.replace(/\|/g,'')){if(/\p{M}/u.test(ch))CHARS[li].mark.add(ch);else if(/\p{L}/u.test(ch))CHARS[li].base.add(li===2||(li>=5&&li<=9)?ch.toLowerCase():ch)}});
+CHARS.forEach(o=>{o.base=[...o.base];o.mark=[...o.mark]});
+function randWord(li){const o=CHARS[li],n=1+rnd(8);let t='';
+  for(let i=0;i<n;i++){t+=one(o.base);if(o.mark.length&&Math.random()<(li===10?0.12:0.45))t+=one(o.mark)}
+  return li>=2&&li!==3&&li!==4&&li<=9?t[0].toUpperCase()+t.slice(1):t}   // ラテン文字・キリル文字は頭を大文字に
+function pickLang(){const a=langsOn();return a?one(a):rnd(12)}
 function pickLi(c){const a=langsOn();if(!a)return rnd(c.length);const ok=a.filter(i=>i<c.length);return ok.length?one(ok):-1}
 function langLabel(){const a=langsOn();if(!a)return 'Random Mix · all 12';return a.length<=3?a.map(i=>LN[i]).join(' · '):a.slice(0,3).map(i=>LN[i]).join(' · ')+' +'+(a.length-3)}
 // Sounds の書き方（ひらがな・カタカナ→日本語、ローマ字→ドイツ語〜スペイン語、ハングル→韓国語、キリル→ロシア語、デーヴァナーガリー→ヒンディー語）。選んだ言語に合うものがなければ全部から
@@ -493,7 +505,7 @@ const DRAW={
     // 言葉は Flow・Scope と同じ速さで横に流れる。左から読む文字は右から左へ、右から読む文字（アラビア語）は左から右へ
     const now=performance.now()/1000,dt=Math.min(0.1,now-(this.t||now));this.t=now;
     const style=s.style||0;if(style!==this.style){words=[];this.style=style}
-    const onset=feat.flux>0.06*1.5/s.gain&&lvl>0.05;if(onset)feat.onsets.push(now);
+    const onset=feat.flux>0.06*1.5/s.gain&&lvl>0.05;if(onset)feat.onsets.push(now);feat.onsets=feat.onsets.filter(t=>now-t<4);
     // Density：言葉の量。上げると段の数・出る間隔・同時に出せる数が増え、弾幕のようになる（段ごとに入りきってから次を出すので重ならない）
     const D=s.dens||1,speed=180*DPR,laneH=76*s.size*DPR,LANES=Math.max(3,Math.min(Math.floor(H*0.92/laneH),Math.round(5*D))),edge=Math.hypot(W,H)/2+Math.hypot(P.text.x-W/2,P.text.y-H/2);
     const spawn=(wd,big,li)=>{
@@ -512,7 +524,7 @@ const DRAW={
     if(style===2){while(voiceQ.length){const v=voiceQ[0],sc=scriptOf(v);if(!spawn({txt:v,font:sc[1]},true,sc[0]))break;voiceQ.shift()}}
     else if(now-lastWord>gap&&words.length<Math.round(14*D)&&(onset||lvl>0.02)){
       if(style===1){const opts=soundOpts(seqToScripts(soundSeq(lvl,onset))),[txt,font,li]=one(opts);spawn({txt,font},false,li)}
-      else put(pickConcept(lvl),false);
+      else{const li=pickLang();spawn({txt:randWord(li),font:FONTS.at(li)},false,li)}
     }
     for(const w of words)w.x+=w.dir*speed*dt;
     words=words.filter(w=>w.dir<0?w.x+w.wid/2>-edge:w.x-w.wid/2<edge);
@@ -550,7 +562,7 @@ const DRAW={
     const off=Math.hypot(P.wave.x-W/2,P.wave.y-H/2)+(s.orbR||0)*Math.min(W,H);
     // 新しい音が入る右端：回していないときは画面の右端ちょうど（遅れが出ないように）。回しているときは画面の外まで
     const Rf=Math.hypot(W,H)/2+off+4*DPR,still=!s.rot&&!s.orbR&&Math.abs(Math.sin(ang.wave))<1e-3&&Math.cos(ang.wave)>0,xEnd=still?W-P.wave.x+2*DPR:Rf;
-    const PER=3,step=3*DPR/PER,span=xEnd+Rf,n=Math.ceil(span/step)+PER,A=Math.min(W,H)*0.3*s.size/pk*(s.gain/1.5),seg=Math.min(tbuf.length,800);
+    const PER=3,step=3*DPR/PER,span=xEnd+Rf,n=Math.ceil(span/step)+PER,A=Math.min(W,H)*0.24*s.size/Math.sqrt(pk*0.25)*(s.gain/1.5),seg=Math.min(tbuf.length,800);
     for(let j=0;j<PER;j++)waveHist.push(tbuf[tbuf.length-seg+Math.floor(j*seg/PER)]);
     if(waveHist.length>n)waveHist.splice(0,waveHist.length-n);else if(waveHist.length<n)waveHist.unshift(...new Array(n-waveHist.length).fill(0));
     const L=waveHist.length,x0=xEnd-L*step;
@@ -565,12 +577,12 @@ const DRAW={
     const M=Math.min(W,H);
     if(!picEl){g.strokeStyle='rgba(255,255,255,.35)';g.setLineDash([8*DPR,6*DPR]);g.lineWidth=1.5*DPR;const r=M*0.22*s.size;g.strokeRect(-r,-r,2*r,2*r);g.setLineDash([]);
       g.fillStyle='rgba(255,255,255,.6)';g.font=`${14*DPR}px -apple-system,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText('Adjust › Picture › Choose…',0,0);return}
-    const base=M*0.5*s.size/Math.max(picEl.width,picEl.height),k=base*(1+lvl*0.8),w=picEl.width*k,hh=picEl.height*k;
+    const base=M*0.5*s.size/Math.max(picEl.width,picEl.height),k=base,w=picEl.width*k,hh=picEl.height*k;
     g.drawImage(picEl,-w/2,-hh/2,w,hh);
   },
   orbit(g,s,lvl,h){
     // 信号と少し遅らせた信号をX/Yに（ドローンだと渦や花の形になる）
-    const R=Math.min(W,H)*0.4*s.size/pk*(s.gain/1.5),d=Math.floor(ac?ac.sampleRate/440:100),N=Math.min(2048,tbuf.length-d);
+    const R=Math.min(W,H)*0.3*s.size/Math.sqrt(pk*0.25)*(s.gain/1.5),d=Math.floor(ac?ac.sampleRate/440:100),N=Math.min(2048,tbuf.length-d);
     g.beginPath();
     for(let i=0;i<N;i++){const x=tbuf[i]*R,y=-tbuf[i+d]*R;i?g.lineTo(x,y):g.moveTo(x,y)}
     g.strokeStyle=`hsla(${h},95%,${55+lvl*20}%,0.55)`;g.lineWidth=1.6*DPR;g.stroke();
