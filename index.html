@@ -87,7 +87,12 @@
   #toast[hidden]{display:none}
   #langRow{order:11}
   .pics{display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0}
-  #picSec[hidden]{display:none}
+  #picSec[hidden],#plSec[hidden]{display:none}
+  .pl{align-items:center}.pl input[type=range]{accent-color:#7cf;height:24px}
+  #plSeek{width:min(240px,40vw)}#plVol{width:80px}.vol{display:inline-flex;align-items:center;gap:4px;font-size:14px}
+  #plTime{font-size:12px;color:#aab;font-variant-numeric:tabular-nums;min-width:82px}
+  #plName{font-size:11px;color:#889;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #plLoop.on{background:rgba(120,200,255,.25);border-color:rgba(120,200,255,.6)}
   #bUpright.on,#bProgBar.on,#bAutoBar.on{background:rgba(120,200,255,.25);border-color:rgba(120,200,255,.6)}
   .pghead,.pgrow{display:grid;grid-template-columns:22px 1.3fr 1.2fr .8fr .9fr 28px;gap:4px;align-items:center}
   .pghead{font-size:11px;color:#889;margin:8px 0 4px}
@@ -184,6 +189,11 @@
         <button id="bStop">■ Stop</button>
       </div>
     </div>
+    <div class="sec" id="plSec" hidden><span class="cap">PLAYER</span>
+      <div class="btns pl"><button id="plPlay" title="Play / Pause (Space)">❚❚</button><button id="plStop" title="Stop and go back to the start">⏹</button>
+        <input id="plSeek" type="range" min="0" max="1000" value="0"><span id="plTime">0:00 / 0:00</span>
+        <span class="vol">🔈<input id="plVol" type="range" min="0" max="1" step="0.01" value="1"></span><button id="plLoop" class="on">Loop</button><span id="plName"></span></div>
+    </div>
     <div class="sec"><span class="cap">VIEW</span>
       <div class="btns"><span class="btns" id="modes"></span></div>
     </div>
@@ -244,7 +254,7 @@ function ensureCtx(){
 function stopSrc(){
   if(src){try{src.disconnect()}catch(e){} if(src.mediaStream)src.mediaStream.getTracks().forEach(t=>t.stop())}
   demoNodes.forEach(n=>{try{n.stop&&n.stop();n.disconnect()}catch(e){}});demoNodes=[];
-  if(mediaEl){mediaEl.pause();mediaEl=null}
+  if(mediaEl){mediaEl.pause();mediaEl=null}$('plSec').hidden=true;
   src=null;['bMic','bDemo'].forEach(i=>$(i).classList.remove('on'));$('bStop').classList.remove('live');
 }
 async function startMic(deviceId){
@@ -278,9 +288,26 @@ $('bDemo').onclick=()=>{
 };
 $('file').onchange=e=>{
   const f=e.target.files[0];if(!f)return;ensureCtx();stopSrc();
-  mediaEl=new Audio(URL.createObjectURL(f));mediaEl.loop=true;
-  src=ac.createMediaElementSource(mediaEl);src.connect(an);src.connect(ac.destination);mediaEl.play();hideMsg();
+  mediaEl=new Audio(URL.createObjectURL(f));mediaEl.loop=$('plLoop').classList.contains('on');
+  src=ac.createMediaElementSource(mediaEl);src.connect(an);
+  plGain=ac.createGain();plGain.gain.value=+$('plVol').value;src.connect(plGain).connect(ac.destination);   // 音量は聞こえる音だけ。図形は元の音で動く
+  mediaEl.play();hideMsg();e.target.value='';
+  $('plName').textContent=f.name;$('plSec').hidden=false;plDraw();
+  mediaEl.ontimeupdate=plDraw;mediaEl.onplay=mediaEl.onpause=mediaEl.onended=plDraw;mediaEl.onloadedmetadata=plDraw;
 };
+// ── PLAYER：File の曲を操作（再生・一時停止・停止・位置・音量・くり返し）──
+let plGain=null,plDrag=false;
+const fmt=t=>isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00';
+function plDraw(){const m=mediaEl;if(!m)return;$('plPlay').textContent=m.paused?'▶':'❚❚';
+  if(!plDrag&&m.duration)$('plSeek').value=Math.round(m.currentTime/m.duration*1000);$('plTime').textContent=fmt(m.currentTime)+' / '+fmt(m.duration)}
+function plToggle(){const m=mediaEl;if(!m)return;if(m.paused){ensureCtx();m.play()}else m.pause();plDraw()}
+$('plPlay').onclick=plToggle;
+$('plStop').onclick=()=>{const m=mediaEl;if(!m)return;m.pause();m.currentTime=0;plDraw()};
+$('plSeek').oninput=e=>{plDrag=true;const m=mediaEl;if(m&&m.duration)$('plTime').textContent=fmt(e.target.value/1000*m.duration)+' / '+fmt(m.duration)};
+$('plSeek').onchange=e=>{plDrag=false;const m=mediaEl;if(m&&m.duration){m.currentTime=e.target.value/1000*m.duration;plDraw()}};
+try{const v=localStorage.getItem('sv-vol');if(v!==null)$('plVol').value=v}catch(e){}
+$('plVol').oninput=e=>{if(plGain)plGain.gain.value=+e.target.value;try{localStorage.setItem('sv-vol',e.target.value)}catch(err){}};
+$('plLoop').onclick=()=>{const on=!$('plLoop').classList.contains('on');$('plLoop').classList.toggle('on',on);if(mediaEl)mediaEl.loop=on};
 $('bFull').onclick=()=>{const d=document.documentElement;(d.requestFullscreen||d.webkitRequestFullscreen||(()=>{})).call(d)};
 {const d=document.documentElement;if(!(d.requestFullscreen||d.webkitRequestFullscreen))$('bFull').style.display='none'}  // iPhone の Safari は全画面に非対応
 function hideMsg(){$('msg').style.display='none';$('bStop').classList.add('live')}   // 音が入ったら Stop を強調
@@ -825,7 +852,8 @@ requestAnimationFrame(frame);
 addEventListener('keydown',e=>{
   if(e.target.tagName==='SELECT')return;
   const k=e.key.toLowerCase();
-  if(e.shiftKey&&/^Digit[1-5]$/.test(e.code)){loadPreset(+e.code.slice(5)-1)}
+  if(e.code==='Space'&&mediaEl&&e.target.tagName!=='INPUT'){e.preventDefault();plToggle()}   // Space：File の曲の再生・一時停止
+  else if(e.shiftKey&&/^Digit[1-5]$/.test(e.code)){loadPreset(+e.code.slice(5)-1)}
   else if(e.altKey&&/^Digit[1-9]$/.test(e.code)){const i=+e.code.slice(5)-1;if(i<pics.length){e.preventDefault();pickPic(i)}}   // Option+1〜9：画像を選ぶ
   else if('1234567'.includes(k)&&k.length===1){$('modes').children[+k-1].click()}
   else if(k==='f')$('bFull').click();
