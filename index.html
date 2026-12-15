@@ -42,6 +42,7 @@
   .sliders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px}
   .sl{display:flex;align-items:center;gap:8px;font-size:13px;white-space:nowrap}
   .sl span{width:78px;color:#ccd}
+  .sl>span{flex:none;text-align:right}   /* 項目名は右（スライダー側）にそろえる */
   /* スライダーの形（高さはすべて12pxで揃える）。.deco＝形、--lo〜--hi の外側を暗くして今の値を示す
      meter＝入力レベル（Sensitivity）、comet＝彗星（Trail）、hue＝色の矩形、bri＝黒→白の矩形（右ほど明るい）、circles＝大小の円（Size）、bow＝蝶ネクタイ（Rotation、中央が0） */
   .trk{position:relative;flex:1;min-width:0;height:24px;--lo:0%;--hi:100%}
