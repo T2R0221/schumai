@@ -145,8 +145,9 @@
       <label class="sl" data-p="spd"><span>Speed</span><div class="trk comet"><input type="range" min="0.2" max="3" step="0.05"></div></label>
       <label class="sl" data-p="dens"><span>Density</span><div class="trk comet"><input type="range" min="0.3" max="5" step="0.1"></div></label>
       <div class="sl seg" id="styleRow"><span>Style</span><div class="segb"><button data-v="0">Words</button><button data-v="1">Sounds</button><button data-v="2" id="bVoice">Voice</button></div></div>
-      <div class="sl seg" id="imgRow"><span>Picture</span><div class="segb"><button data-pm="0">One</button><button data-pm="1">All</button><button data-pm="2">Slide</button></div><input id="imgFile" type="file" accept="image/*" multiple hidden></div>
+      <div class="sl seg" id="imgRow"><span>Picture</span><div class="segb"><button data-pm="0">Pick</button><button data-pm="1">All</button><button data-pm="2">Auto</button></div><input id="imgFile" type="file" accept="image/*" multiple hidden></div>
       <div class="sl seg" id="picRow"><span></span><div class="pics" id="picList"></div><button id="bImg" class="z0">Add…</button><button id="bImgDel" class="z0">Remove</button></div>
+      <div class="sl seg" id="picHintRow"><span></span><p class="note" id="picHint" style="margin:0"></p></div>
       <div class="sl seg" id="langRow"><span>Languages</span><div class="segb"><button id="bLang"></button></div></div>
     </div>
   </div>
@@ -290,7 +291,7 @@ function upd(){
   const t=target();$('bAdj').disabled=!t;if(!t){$('adjName').textContent='—';showAdj(false);return}
   $('tName').innerHTML='Adjusting: <b>'+NAME[t]+'</b>';$('adjName').textContent=NAME[t];
   $('styleRow').style.display=target()==='text'?'':'none';document.querySelectorAll('#styleRow button').forEach(b=>b.classList.toggle('on',+b.dataset.v===(cfg.text.style||0)));
-  $('langRow').style.display=t==='text'?'':'none';$('bPulse').style.display=t==='flow'?'none':'';$('bPulse').classList.toggle('on',!!cfg[t].pulse);$('imgRow').style.display=$('picRow').style.display=t==='img'?'':'none';if(t==='img'&&window.drawPics)drawPics();if(window.langReady){$('bLang').textContent=langLabel();$('bVoice').classList.toggle('live',voiceOn)}
+  $('langRow').style.display=t==='text'?'':'none';$('bPulse').style.display=t==='flow'?'none':'';$('bPulse').classList.toggle('on',!!cfg[t].pulse);$('imgRow').style.display=$('picRow').style.display=$('picHintRow').style.display=t==='img'?'':'none';if(t==='img'&&window.drawPics)drawPics();if(window.langReady){$('bLang').textContent=langLabel();$('bVoice').classList.toggle('live',voiceOn)}
   document.querySelectorAll('#adj [data-p]').forEach(d=>{const p=d.dataset.p;d.style.display=(HIDE[t]||[]).includes(p)?'none':'';d.querySelector('input').value=cfg[t][p];setP(d.querySelector('input'))});
 }
 // 調整の小窓：Adjust で開閉。開いている間は操作パネルを隠さない
@@ -328,9 +329,12 @@ async function savePics(){const ok=await IDB.set('pics',pics.map(p=>p.url));if(!
 (async()=>{let list=await IDB.get('pics');
   if(!list){try{const u=localStorage.getItem('sv-img');if(u){list=[u];IDB.set('pics',list).then(ok=>{if(ok)localStorage.removeItem('sv-img')})}}catch(e){}}   // 以前の1枚を引き継ぐ
   (list||[]).forEach(addPic);drawPics()})();
-function drawPics(){const L=$('picList');L.innerHTML='';const sel=Math.min(cfg.img.psel||0,Math.max(0,pics.length-1));
-  pics.forEach((p,i)=>{const b=document.createElement('button');b.textContent=i+1;b.style.backgroundImage=`url(${p.url})`;b.classList.toggle('on',i===sel);
-    b.onclick=e=>{e.preventDefault();cfg.img.psel=i;slIdx=i;slT=performance.now()/1000;save();drawPics()};L.appendChild(b)});
+const PHINT=['Pick: tap a picture to show it (Mac: Option+1–9)','All: every picture around the center','Auto: next picture on each attack, or every 4 s · tap a picture to jump'];
+function shownPic(){return (cfg.img.pmode||0)===2?slIdx%Math.max(1,pics.length):Math.min(cfg.img.psel||0,Math.max(0,pics.length-1))}
+function markPic(){const m=cfg.img.pmode||0,i=shownPic();[...$('picList').children].forEach((b,k)=>b.classList.toggle('on',m!==1&&k===i))}
+function drawPics(){const L=$('picList');L.innerHTML='';const sel=shownPic();$('picHint').textContent=pics.length?PHINT[cfg.img.pmode||0]:'Add pictures with Add… (several at once)';
+  pics.forEach((p,i)=>{const b=document.createElement('button');b.textContent=i+1;b.style.backgroundImage=`url(${p.url})`;b.classList.toggle('on',(cfg.img.pmode||0)!==1&&i===sel);
+    b.onclick=e=>{e.preventDefault();cfg.img.psel=i;slPrev=slIdx;slIdx=i;slT=performance.now()/1000;save();drawPics()};L.appendChild(b)});
   $('bImgDel').disabled=!pics.length;document.querySelectorAll('#imgRow [data-pm]').forEach(b=>b.classList.toggle('on',+b.dataset.pm===(cfg.img.pmode||0)))}
 document.querySelectorAll('#imgRow [data-pm]').forEach(b=>b.onclick=e=>{e.preventDefault();cfg.img.pmode=+b.dataset.pm;save();drawPics()});
 $('bImg').onclick=e=>{e.preventDefault();$('imgFile').click()};
@@ -616,10 +620,12 @@ const DRAW={
       pics.forEach((p,i)=>{if(p.ok){const a=i/n*2*Math.PI-Math.PI/2;put(p,Math.cos(a)*R,Math.sin(a)*R,sz,1)}});return}
     if(mode===2){   // Slide：立ち上がりで次へ（0.5秒以上あける）。音がなくても4秒で次へ。0.25秒で入れ替わる
       const onset=feat.flux>0.06*1.5/s.gain&&lvl>0.05;
-      if((onset&&now-slT>0.5)||now-slT>4){slPrev=slIdx;slIdx=(slIdx+1)%n;slT=now}
+      if((onset&&now-slT>0.5)||now-slT>4){slPrev=slIdx;slIdx=(slIdx+1)%n;slT=now;if(!$('adj').hidden&&target()==='img')markPic()}
       slIdx%=n;const f=Math.min(1,(now-slT)/0.25),A=pics[slPrev%n],B=pics[slIdx];
       if(f<1&&A&&A.ok)put(A,0,0,M*0.5*s.size,1-f);if(B&&B.ok)put(B,0,0,M*0.5*s.size,f);return}
-    const p=pics[Math.min(s.psel||0,n-1)];if(p&&p.ok)put(p,0,0,M*0.5*s.size,1);   // One
+    // Pick：選んだ画像へ 0.25秒で入れ替える
+    const want=Math.min(s.psel||0,n-1);if(want!==slIdx%n){slPrev=slIdx;slIdx=want;slT=now}
+    {const f=Math.min(1,(now-slT)/0.25),A=pics[slPrev%n],B=pics[want];if(f<1&&A&&A.ok&&A!==B)put(A,0,0,M*0.5*s.size,1-f);if(B&&B.ok)put(B,0,0,M*0.5*s.size,f<1&&A!==B?f:1)}
   },
   orbit(g,s,lvl,h){
     // 信号と少し遅らせた信号をX/Yに（ドローンだと渦や花の形になる）
@@ -724,7 +730,7 @@ addEventListener('keydown',e=>{
   if(e.target.tagName==='SELECT')return;
   const k=e.key.toLowerCase();
   if(e.shiftKey&&/^Digit[1-5]$/.test(e.code)){loadPreset(+e.code.slice(5)-1)}
-  else if(e.altKey&&/^Digit[1-9]$/.test(e.code)){const i=+e.code.slice(5)-1;if(i<pics.length){e.preventDefault();cfg.img.psel=i;slIdx=i;slT=performance.now()/1000;save();drawPics()}}   // Option+1〜9：画像を選ぶ
+  else if(e.altKey&&/^Digit[1-9]$/.test(e.code)){const i=+e.code.slice(5)-1;if(i<pics.length){e.preventDefault();cfg.img.psel=i;slPrev=slIdx;slIdx=i;slT=performance.now()/1000;save();drawPics()}}   // Option+1〜9：画像を選ぶ
   else if('1234567'.includes(k)&&k.length===1){$('modes').children[+k-1].click()}
   else if(k==='f')$('bFull').click();
   else if(k==='c')$('bFollow').click();
