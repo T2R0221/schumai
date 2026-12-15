@@ -81,7 +81,11 @@
   #bVoice.on.live::after{content:" ●";color:#f66}
   #toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translateX(-50%);z-index:30;background:rgba(18,18,24,.92);border:1px solid rgba(255,255,255,.2);border-radius:20px;padding:6px 14px;font-size:13px}
   #toast[hidden]{display:none}
-  #langRow{order:11}#bLang{text-align:left;overflow:hidden;text-overflow:ellipsis}
+  #langRow{order:11}
+  .pics{display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0}
+  .pics button{width:34px;height:34px;padding:0;background-size:cover;background-position:center;font-size:11px;font-weight:600;text-shadow:0 0 3px #000,0 0 2px #000}
+  .pics button.on{box-shadow:0 0 0 2px rgba(255,210,110,.95)}
+  #imgRow .segb button.on{background:rgba(120,200,255,.25);border-color:rgba(120,200,255,.6)}#bLang{text-align:left;overflow:hidden;text-overflow:ellipsis}
   #msg{position:fixed;top:35%;left:0;right:0;text-align:center;font-size:16px;line-height:1.8;padding:0 24px}
   #msg b{font-size:24px;font-weight:600;letter-spacing:.05em}
   #msg .start{pointer-events:auto;margin:8px 0 2px;padding:10px 28px;font-size:17px;border-radius:24px;background:rgba(80,200,140,.22);border-color:rgba(110,230,160,.75);color:#dfffe9}
@@ -141,7 +145,8 @@
       <label class="sl" data-p="spd"><span>Speed</span><div class="trk comet"><input type="range" min="0.2" max="3" step="0.05"></div></label>
       <label class="sl" data-p="dens"><span>Density</span><div class="trk comet"><input type="range" min="0.3" max="5" step="0.1"></div></label>
       <div class="sl seg" id="styleRow"><span>Style</span><div class="segb"><button data-v="0">Words</button><button data-v="1">Sounds</button><button data-v="2" id="bVoice">Voice</button></div></div>
-      <div class="sl seg" id="imgRow"><span>Picture</span><div class="segb"><button id="bImg">Choose…</button></div><input id="imgFile" type="file" accept="image/*" hidden></div>
+      <div class="sl seg" id="imgRow"><span>Picture</span><div class="segb"><button data-pm="0">One</button><button data-pm="1">All</button><button data-pm="2">Slide</button></div><input id="imgFile" type="file" accept="image/*" multiple hidden></div>
+      <div class="sl seg" id="picRow"><span></span><div class="pics" id="picList"></div><button id="bImg" class="z0">Add…</button><button id="bImgDel" class="z0">Remove</button></div>
       <div class="sl seg" id="langRow"><span>Languages</span><div class="segb"><button id="bLang"></button></div></div>
     </div>
   </div>
@@ -180,7 +185,7 @@ const NAME=Object.fromEntries(MODES);
 // 見せ方ごとの調整値。回転は1秒あたりの角度（0で止まる、マイナスで逆回り）
 const DEF={gain:1.5,trail:0.82,hue:0,size:1,rot:0,orb:0,orbR:0,bri:1,x:0.5,y:0.5};   // orb＝公転の速さ（度／秒）、orbR＝公転の半径（画面の短辺に対する割合）   // x,y＝中心の位置（画面に対する割合）
 const HIDE={flow:['trail','rot','orb','orbR','dens','spd'],ring:['dens','spd'],bars:['dens','spd'],orbit:['dens','spd'],wave:['dens','spd'],text:['orb','orbR'],img:['dens','spd']};   // Speed（流れる速さ）と Density は Text だけ   // Density（言葉の量）は Text だけ   // 流れ（背景）には残像・回転なし。大きさ＝表示する周波数の範囲
-const DEFM={wave:{trail:0},img:{trail:0,pulse:true},text:{trail:0,style:0,dens:1,spd:1,langs:[],vlang:''}};   // Text の style：0 Words／1 Sounds／2 Voice（歌声を文字に）。langs＝表示する言語の番号（空＝Random Mix）   // オシロは流れる線なので残像なしが基本
+const DEFM={wave:{trail:0},img:{trail:0,pulse:true,pmode:0,psel:0},text:{trail:0,style:0,dens:1,spd:1,langs:[],vlang:''}};   // Text の style：0 Words／1 Sounds／2 Voice（歌声を文字に）。langs＝表示する言語の番号（空＝Random Mix）   // オシロは流れる線なので残像なしが基本
 const def=k=>({...DEF,...(DEFM[k]||{})});
 let cfg={};MODES.forEach(([k])=>cfg[k]=def(k));
 try{const sv=JSON.parse(localStorage.getItem('sv-cfg')||'null');if(sv)for(const k in cfg)Object.assign(cfg[k],sv[k]||{})}catch(e){}
@@ -273,7 +278,7 @@ const target=()=>order[order.length-1];
 MODES.forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l;b.dataset.k=k;
   b.onclick=()=>{
     // オフ→オンにして対象に／オンだが対象でない→対象にするだけ（消さない）／対象（金枠）→オフ
-    if(!order.includes(k)){order.push(k);clr(k);if(k==='wave')waveHist.length=0;if(k==='text')words=[];if(k==='img'&&!picEl&&!att)$('imgFile').click()}
+    if(!order.includes(k)){order.push(k);clr(k);if(k==='wave')waveHist.length=0;if(k==='text')words=[];if(k==='img'&&!pics.length&&!att)$('imgFile').click()}
     else if(k!==target()){order=order.filter(m=>m!==k);order.push(k)}
     else{order.pop();clr(k)}
     upd()};$('modes').appendChild(b)});
@@ -285,7 +290,7 @@ function upd(){
   const t=target();$('bAdj').disabled=!t;if(!t){$('adjName').textContent='—';showAdj(false);return}
   $('tName').innerHTML='Adjusting: <b>'+NAME[t]+'</b>';$('adjName').textContent=NAME[t];
   $('styleRow').style.display=target()==='text'?'':'none';document.querySelectorAll('#styleRow button').forEach(b=>b.classList.toggle('on',+b.dataset.v===(cfg.text.style||0)));
-  $('langRow').style.display=t==='text'?'':'none';$('bPulse').style.display=t==='flow'?'none':'';$('bPulse').classList.toggle('on',!!cfg[t].pulse);$('imgRow').style.display=t==='img'?'':'none';if(window.langReady){$('bLang').textContent=langLabel();$('bVoice').classList.toggle('live',voiceOn)}
+  $('langRow').style.display=t==='text'?'':'none';$('bPulse').style.display=t==='flow'?'none':'';$('bPulse').classList.toggle('on',!!cfg[t].pulse);$('imgRow').style.display=$('picRow').style.display=t==='img'?'':'none';if(t==='img'&&window.drawPics)drawPics();if(window.langReady){$('bLang').textContent=langLabel();$('bVoice').classList.toggle('live',voiceOn)}
   document.querySelectorAll('#adj [data-p]').forEach(d=>{const p=d.dataset.p;d.style.display=(HIDE[t]||[]).includes(p)?'none':'';d.querySelector('input').value=cfg[t][p];setP(d.querySelector('input'))});
 }
 // 調整の小窓：Adjust で開閉。開いている間は操作パネルを隠さない
@@ -312,19 +317,35 @@ $('bReset').onclick=()=>{const t=target();if(!t)return;cfg[t]=def(t);if(t in ang
 $('bPulse').onclick=e=>{e.preventDefault();const t=target();if(!t)return;cfg[t].pulse=!cfg[t].pulse;save();upd()};
 $('bOrb0').onclick=e=>{e.preventDefault();const t=target();if(!t)return;cfg[t].orb=0;const i=document.querySelector('#adj [data-p=orb] input');i.value=0;setP(i);save()};
 // ── Image：画像を取り込む（長い辺を1200pxまでに縮めて、ブラウザに保存）──
-let picEl=null;
-function setPic(url){const im=new Image();im.onload=()=>{picEl=im};im.src=url}
-try{const u=localStorage.getItem('sv-img');if(u)setPic(u)}catch(e){}
+// 画像は何枚でも（最大30枚）。長い辺を1000pxまでに縮めて、ブラウザ内のデータベース（IndexedDB）に保存
+// One＝選んだ1枚／All＝全部を中心のまわりに並べる／Slide＝音の立ち上がりごと（なければ4秒ごと）に次の画像へ
+var pics=[];
+const IDB={db:null,open(){return new Promise((res,rej)=>{const r=indexedDB.open('schumai',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(this.db=r.result);r.onerror=()=>rej(r.error)})},
+  async get(k){try{const db=this.db||await this.open();return await new Promise(res=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(undefined)})}catch(e){return undefined}},
+  async set(k,v){try{const db=this.db||await this.open();return await new Promise(res=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>res(true);t.onerror=()=>res(false)})}catch(e){return false}}};
+function addPic(url){const im=new Image();const p={url,im,ok:false};im.onload=()=>{p.ok=true};im.src=url;pics.push(p);return p}
+async function savePics(){const ok=await IDB.set('pics',pics.map(p=>p.url));if(!ok)toast('Pictures could not be saved: kept until the page is closed')}
+(async()=>{let list=await IDB.get('pics');
+  if(!list){try{const u=localStorage.getItem('sv-img');if(u){list=[u];IDB.set('pics',list).then(ok=>{if(ok)localStorage.removeItem('sv-img')})}}catch(e){}}   // 以前の1枚を引き継ぐ
+  (list||[]).forEach(addPic);drawPics()})();
+function drawPics(){const L=$('picList');L.innerHTML='';const sel=Math.min(cfg.img.psel||0,Math.max(0,pics.length-1));
+  pics.forEach((p,i)=>{const b=document.createElement('button');b.textContent=i+1;b.style.backgroundImage=`url(${p.url})`;b.classList.toggle('on',i===sel);
+    b.onclick=e=>{e.preventDefault();cfg.img.psel=i;slIdx=i;slT=performance.now()/1000;save();drawPics()};L.appendChild(b)});
+  $('bImgDel').disabled=!pics.length;document.querySelectorAll('#imgRow [data-pm]').forEach(b=>b.classList.toggle('on',+b.dataset.pm===(cfg.img.pmode||0)))}
+document.querySelectorAll('#imgRow [data-pm]').forEach(b=>b.onclick=e=>{e.preventDefault();cfg.img.pmode=+b.dataset.pm;save();drawPics()});
 $('bImg').onclick=e=>{e.preventDefault();$('imgFile').click()};
-$('imgFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();
-  im.onload=()=>{const k=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
-    c.getContext('2d').drawImage(im,0,0,c.width,c.height);const keepAlpha=/png|gif|webp|svg/.test(f.type),url=c.toDataURL(keepAlpha?'image/png':'image/jpeg',0.9);
-    setPic(url);try{localStorage.setItem('sv-img',url)}catch(err){toast('Picture is large: kept until the page is closed')}URL.revokeObjectURL(im.src)};
-  im.src=URL.createObjectURL(f);e.target.value=''};
+$('bImgDel').onclick=e=>{e.preventDefault();if(!pics.length)return;const i=Math.min(cfg.img.psel||0,pics.length-1);pics.splice(i,1);cfg.img.psel=Math.max(0,i-1);slIdx=0;save();savePics();drawPics()};
+function loadFile(f){return new Promise(res=>{const im=new Image();
+  im.onload=()=>{const k=Math.min(1,1000/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);const keepAlpha=/png|gif|webp|svg/.test(f.type);URL.revokeObjectURL(im.src);res(c.toDataURL(keepAlpha?'image/png':'image/jpeg',0.88))};
+  im.onerror=()=>{URL.revokeObjectURL(im.src);res(null)};im.src=URL.createObjectURL(f)})}
+$('imgFile').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;
+  let added=0;for(const f of fs){if(pics.length>=30){toast('Up to 30 pictures');break}const u=await loadFile(f);if(u){addPic(u);added++}}
+  if(added){cfg.img.psel=pics.length-added;save();savePics();drawPics()}};
 upd();applyBri();
 
 let hueTick=0,hue=200,lvlRaw=0,last=performance.now();const ang={ring:0,bars:0,orbit:0,wave:0,text:0,img:0},orbA={ring:0,bars:0,orbit:0,wave:0,text:0,img:0},cleaned={};
-let pk=0.05;const lvAvg={ring:0,bars:0,orbit:0,wave:0,text:0,img:0};   // 波形の大きさの目安（Phase・Scope を入力の大きさによらず Ring と同じくらいの大きさにする。波の山の高さを約1.5秒でならした値。ゆらぎ（7.83Hz）の息づかいは残る）
+let pk=0.05,slIdx=0,slPrev=0,slT=0;const lvAvg={ring:0,bars:0,orbit:0,wave:0,text:0,img:0};   // 波形の大きさの目安（Phase・Scope を入力の大きさによらず Ring と同じくらいの大きさにする。波の山の高さを約1.5秒でならした値。ゆらぎ（7.83Hz）の息づかいは残る）
 const waveHist=[];   // オシロ：1コマごとに波形の点を数個ずつためる（右から左へ流れる）
 function frame(now){
   requestAnimationFrame(frame);
@@ -584,12 +605,21 @@ const DRAW={
     }
   },
   img(g,s,lvl,h){
-    // 取り込んだ画像を、音の大きさに合わせて大きくする（Sensitivity で効き方、Size で元の大きさ）
-    const M=Math.min(W,H);
-    if(!picEl){g.strokeStyle='rgba(255,255,255,.35)';g.setLineDash([8*DPR,6*DPR]);g.lineWidth=1.5*DPR;const r=M*0.22*s.size;g.strokeRect(-r,-r,2*r,2*r);g.setLineDash([]);
-      g.fillStyle='rgba(255,255,255,.6)';g.font=`${14*DPR}px -apple-system,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText('Adjust › Picture › Choose…',0,0);return}
-    const base=M*0.5*s.size/Math.max(picEl.width,picEl.height),k=base,w=picEl.width*k,hh=picEl.height*k;
-    g.drawImage(picEl,-w/2,-hh/2,w,hh);
+    // 取り込んだ画像。Pulse で音に合わせて大小（Size が中心）。One／All／Slide
+    const M=Math.min(W,H),now=performance.now()/1000,ready=pics.filter(p=>p.ok);
+    if(!ready.length){g.strokeStyle='rgba(255,255,255,.35)';g.setLineDash([8*DPR,6*DPR]);g.lineWidth=1.5*DPR;const r=M*0.22*s.size;g.strokeRect(-r,-r,2*r,2*r);g.setLineDash([]);
+      g.fillStyle='rgba(255,255,255,.6)';g.font=`${14*DPR}px -apple-system,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText('Adjust › Picture › Add…',0,0);return}
+    const put=(p,x,y,sz,al)=>{const k=sz/Math.max(p.im.width,p.im.height),w=p.im.width*k,hh=p.im.height*k;g.globalAlpha=al;g.drawImage(p.im,x-w/2,y-hh/2,w,hh);g.globalAlpha=1};
+    const n=pics.length,mode=s.pmode||0;
+    if(mode===1){   // All：中心のまわりに円く並べる（1枚なら中央）
+      const R=n>1?M*0.3*s.size:0,sz=M*s.size*(n>1?Math.max(0.12,0.4/Math.sqrt(n)):0.5);
+      pics.forEach((p,i)=>{if(p.ok){const a=i/n*2*Math.PI-Math.PI/2;put(p,Math.cos(a)*R,Math.sin(a)*R,sz,1)}});return}
+    if(mode===2){   // Slide：立ち上がりで次へ（0.5秒以上あける）。音がなくても4秒で次へ。0.25秒で入れ替わる
+      const onset=feat.flux>0.06*1.5/s.gain&&lvl>0.05;
+      if((onset&&now-slT>0.5)||now-slT>4){slPrev=slIdx;slIdx=(slIdx+1)%n;slT=now}
+      slIdx%=n;const f=Math.min(1,(now-slT)/0.25),A=pics[slPrev%n],B=pics[slIdx];
+      if(f<1&&A&&A.ok)put(A,0,0,M*0.5*s.size,1-f);if(B&&B.ok)put(B,0,0,M*0.5*s.size,f);return}
+    const p=pics[Math.min(s.psel||0,n-1)];if(p&&p.ok)put(p,0,0,M*0.5*s.size,1);   // One
   },
   orbit(g,s,lvl,h){
     // 信号と少し遅らせた信号をX/Yに（ドローンだと渦や花の形になる）
@@ -694,6 +724,7 @@ addEventListener('keydown',e=>{
   if(e.target.tagName==='SELECT')return;
   const k=e.key.toLowerCase();
   if(e.shiftKey&&/^Digit[1-5]$/.test(e.code)){loadPreset(+e.code.slice(5)-1)}
+  else if(e.altKey&&/^Digit[1-9]$/.test(e.code)){const i=+e.code.slice(5)-1;if(i<pics.length){e.preventDefault();cfg.img.psel=i;slIdx=i;slT=performance.now()/1000;save();drawPics()}}   // Option+1〜9：画像を選ぶ
   else if('1234567'.includes(k)&&k.length===1){$('modes').children[+k-1].click()}
   else if(k==='f')$('bFull').click();
   else if(k==='c')$('bFollow').click();
