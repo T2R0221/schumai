@@ -32,6 +32,7 @@
   button,select,label.file{background:rgba(255,255,255,.08);color:#eee;border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:8px 12px;font-size:14px;white-space:nowrap;font-family:inherit}
   button.on{background:rgba(120,200,255,.25);border-color:rgba(120,200,255,.6)}
   #modes button.tgt{box-shadow:0 0 0 2px rgba(255,210,110,.9)}
+  #bAdj{border-color:rgba(255,210,110,.7);color:#fd8}
   #bAdj.open{background:rgba(255,210,110,.25);border-color:rgba(255,210,110,.7)}
   select{max-width:160px}
   /* 見せ方の調整：小窓 */
@@ -83,6 +84,8 @@
   #langRow{order:11}#bLang{text-align:left;overflow:hidden;text-overflow:ellipsis}
   #msg{position:fixed;top:35%;left:0;right:0;text-align:center;font-size:16px;line-height:1.8;padding:0 24px}
   #msg b{font-size:24px;font-weight:600;letter-spacing:.05em}
+  #msg .start{pointer-events:auto;margin:8px 0 2px;padding:10px 28px;font-size:17px;border-radius:24px;background:rgba(80,200,140,.22);border-color:rgba(110,230,160,.75);color:#dfffe9}
+  #msg.top .start{padding:7px 22px;font-size:15px;margin:4px 0}
   #msg.top{top:calc(14px + env(safe-area-inset-top));text-shadow:0 1px 8px #000,0 0 2px #000;font-size:14px;line-height:1.6;pointer-events:none}
   #msg.top b{font-size:20px}
   .cr{margin-top:10px;font-family:'ZabuMoji',-apple-system,sans-serif;font-size:18px;letter-spacing:.06em;color:#aab}
@@ -109,7 +112,7 @@
 </head>
 <body>
 <canvas id="cv-flow"></canvas><canvas id="cv-ring" class="fg"></canvas><canvas id="cv-bars" class="fg"></canvas><canvas id="cv-orbit" class="fg"></canvas><canvas id="cv-wave" class="fg"></canvas><canvas id="cv-img" class="fg"></canvas><canvas id="cv-text" class="fg"></canvas>
-<div id="msg"><b>Schumai</b><br>Tap <b style="font-size:inherit">Input</b> to start<br><small>No source? Try <b style="font-size:inherit">Demo</b></small><div class="cr">© 2026 Studio T2R0</div></div>
+<div id="msg"><b>Schumai</b><br><button class="start">▶ Start</button><br><small>No source? Try <b style="font-size:inherit">Demo</b></small><div class="cr">© 2026 Studio T2R0</div></div>
 <div id="langs" class="sheet" hidden><div class="card">
   <div class="head"><span class="ttl">Text languages</span><button id="lMix">Random Mix</button><button id="lDone">Done</button></div>
   <div class="lgrid" id="lgrid"></div>
@@ -152,7 +155,10 @@
       </div>
     </div>
     <div class="sec"><span class="cap">VIEW</span>
-      <div class="btns"><span class="btns" id="modes"></span><button id="bAdj">Adjust</button></div>
+      <div class="btns"><span class="btns" id="modes"></span></div>
+    </div>
+    <div class="sec"><span class="cap">ADJUST</span>
+      <div class="btns"><button id="bAdj">⚙ <span id="adjName">Ring</span></button></div>
     </div>
     <div class="sec"><span class="cap">PRESET</span>
       <div class="btns" id="presets"><button id="bSave">Save</button></div>
@@ -206,18 +212,21 @@ function stopSrc(){
 }
 async function startMic(deviceId){
   ensureCtx();stopSrc();
+  let saved='';try{saved=localStorage.getItem('sv-dev')||''}catch(e){}
+  const want=deviceId||saved;
   try{
-    const s=await navigator.mediaDevices.getUserMedia({audio:{deviceId:deviceId?{exact:deviceId}:undefined,
-      echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    const opt=id=>({audio:{deviceId:id?{exact:id}:undefined,echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    let s;try{s=await navigator.mediaDevices.getUserMedia(opt(want))}catch(e){if(!want||deviceId)throw e;s=await navigator.mediaDevices.getUserMedia(opt(''))}   // 前回の機器がないときは既定の入力
     src=ac.createMediaStreamSource(s);src.connect(an);$('bMic').classList.add('on');hideMsg();
     const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');
     const sel=$('dev');sel.innerHTML='';devs.forEach((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||('Input '+(i+1));sel.appendChild(o)});
-    const cur=s.getAudioTracks()[0].getSettings().deviceId;if(cur)sel.value=cur;sel.style.display=devs.length>1?'':'none';
+    const cur=s.getAudioTracks()[0].getSettings().deviceId;if(cur){sel.value=cur;try{localStorage.setItem('sv-dev',cur)}catch(e){}}sel.style.display=devs.length>1?'':'none';
   }catch(e){
     $('msg').style.display='';$('msg').innerHTML='<b>Could not open input</b><br>The microphone may not be available here.<br>Open this page directly in Safari (https).<br><small>'+e.name+'</small>';
   }
 }
 $('bMic').onclick=()=>startMic();
+$('msg').addEventListener('click',e=>{if(e.target.closest('.start')){stopAttract();startMic()}});
 $('dev').onchange=e=>startMic(e.target.value);
 // デモ：7.83Hz のゆらぎをもつドローン
 $('bDemo').onclick=()=>{
@@ -272,8 +281,8 @@ document.querySelectorAll('#styleRow button').forEach(b=>b.onclick=()=>setStyle(
 function upd(){
   [...$('modes').children].forEach(b=>{b.classList.toggle('on',order.includes(b.dataset.k));b.classList.toggle('tgt',b.dataset.k===target())});
   C.flow.style.opacity=order.length>1?0.5:1;   // 重ねるときは「流れ」を背景として暗めに
-  const t=target();$('bAdj').disabled=!t;if(!t){showAdj(false);return}
-  $('tName').innerHTML='Adjusting: <b>'+NAME[t]+'</b>';
+  const t=target();$('bAdj').disabled=!t;if(!t){$('adjName').textContent='—';showAdj(false);return}
+  $('tName').innerHTML='Adjusting: <b>'+NAME[t]+'</b>';$('adjName').textContent=NAME[t];
   $('styleRow').style.display=target()==='text'?'':'none';document.querySelectorAll('#styleRow button').forEach(b=>b.classList.toggle('on',+b.dataset.v===(cfg.text.style||0)));
   $('langRow').style.display=t==='text'?'':'none';$('bPulse').style.display=t==='flow'?'none':'';$('bPulse').classList.toggle('on',!!cfg[t].pulse);$('imgRow').style.display=t==='img'?'':'none';if(window.langReady){$('bLang').textContent=langLabel();$('bVoice').classList.toggle('live',voiceOn)}
   document.querySelectorAll('#adj [data-p]').forEach(d=>{const p=d.dataset.p;d.style.display=(HIDE[t]||[]).includes(p)?'none':'';d.querySelector('input').value=cfg[t][p];setP(d.querySelector('input'))});
@@ -646,7 +655,7 @@ function startAttract(){
   if(att||src||voiceOn)return;att=true;attStep=-1;attT0=performance.now();
   attSnap={cfg:JSON.stringify(cfg),order:[...order]};
   const m=$('msg');m.style.display='';m.classList.add('top');
-  m.innerHTML='<b>Schumai</b><br>Tap <b style="font-size:inherit">Input</b> to start · <b style="font-size:inherit">Demo</b> plays sound<br><span id="cap"></span><div class="cr">© 2026 Studio T2R0</div>';
+  m.innerHTML='<b>Schumai</b><br><button class="start">▶ Start</button><br><span id="cap"></span><div class="cr">© 2026 Studio T2R0</div>';
 }
 function stopAttract(){
   if(!att)return;att=false;
