@@ -68,7 +68,7 @@
   .trk input::-webkit-slider-thumb{-webkit-appearance:none;width:6px;height:22px;margin-top:1px;border-radius:3px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 5px rgba(255,255,255,.5)}
   .trk input::-moz-range-thumb{width:6px;height:22px;border:0;border-radius:3px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
   /* 2列のときは Brightness を Hue の真下に */
-  .sl[data-p=gain]{order:1}.sl[data-p=trail]{order:2}.sl[data-p=hue]{order:3}.sl[data-p=size]{order:4}.sl[data-p=bri]{order:5}.sl[data-p=rot]{order:6}.sl[data-p=orb]{order:7}.sl[data-p=orbR]{order:8}.sl[data-p=dens]{order:9}
+  .sl[data-p=gain]{order:1}.sl[data-p=trail]{order:2}.sl[data-p=hue]{order:3}.sl[data-p=size]{order:4}.sl[data-p=bri]{order:5}.sl[data-p=rot]{order:6}.sl[data-p=orb]{order:7}.sl[data-p=orbR]{order:8}.sl[data-p=spd]{order:9}.sl[data-p=dens]{order:9}
   .seg{order:10;grid-column:1/-1}.segb{display:flex;gap:4px;flex:1}.segb button{flex:1;padding:4px 6px;font-size:12px}
   .sheet{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);padding:12px;box-sizing:border-box}
   .sheet[hidden]{display:none}
@@ -138,6 +138,7 @@
       <label class="sl" data-p="rot"><span>Rotation</span><div class="trk bow"><i class="zero"></i><input type="range" min="-180" max="180" step="1"></div><button id="bRot0" class="z0" title="Speed 0">0</button><button id="bAng0" class="z0" title="Angle 0°">0°</button></label>
       <label class="sl" data-p="orb"><span>Orbit</span><div class="trk bow"><i class="zero"></i><input type="range" min="-180" max="180" step="1"></div><button id="bOrb0" class="z0" title="Orbit speed 0">0</button></label>
       <label class="sl" data-p="orbR"><span>Orbit size</span><div class="trk circles"><input type="range" min="0" max="0.45" step="0.01"></div></label>
+      <label class="sl" data-p="spd"><span>Speed</span><div class="trk comet"><input type="range" min="0.2" max="3" step="0.05"></div></label>
       <label class="sl" data-p="dens"><span>Density</span><div class="trk comet"><input type="range" min="0.3" max="5" step="0.1"></div></label>
       <div class="sl seg" id="styleRow"><span>Style</span><div class="segb"><button data-v="0">Words</button><button data-v="1">Sounds</button><button data-v="2" id="bVoice">Voice</button></div></div>
       <div class="sl seg" id="imgRow"><span>Picture</span><div class="segb"><button id="bImg">Choose…</button></div><input id="imgFile" type="file" accept="image/*" hidden></div>
@@ -178,8 +179,8 @@ const MODES=[['ring','Ring'],['bars','Spectrum'],['orbit','Phase'],['flow','Flow
 const NAME=Object.fromEntries(MODES);
 // 見せ方ごとの調整値。回転は1秒あたりの角度（0で止まる、マイナスで逆回り）
 const DEF={gain:1.5,trail:0.82,hue:0,size:1,rot:0,orb:0,orbR:0,bri:1,x:0.5,y:0.5};   // orb＝公転の速さ（度／秒）、orbR＝公転の半径（画面の短辺に対する割合）   // x,y＝中心の位置（画面に対する割合）
-const HIDE={flow:['trail','rot','orb','orbR','dens'],ring:['dens'],bars:['dens'],orbit:['dens'],wave:['dens'],text:['orb','orbR'],img:['dens']};   // Density（言葉の量）は Text だけ   // 流れ（背景）には残像・回転なし。大きさ＝表示する周波数の範囲
-const DEFM={wave:{trail:0},img:{trail:0,pulse:true},text:{trail:0,style:0,dens:1,langs:[],vlang:''}};   // Text の style：0 Words／1 Sounds／2 Voice（歌声を文字に）。langs＝表示する言語の番号（空＝Random Mix）   // オシロは流れる線なので残像なしが基本
+const HIDE={flow:['trail','rot','orb','orbR','dens','spd'],ring:['dens','spd'],bars:['dens','spd'],orbit:['dens','spd'],wave:['dens','spd'],text:['orb','orbR'],img:['dens','spd']};   // Speed（流れる速さ）と Density は Text だけ   // Density（言葉の量）は Text だけ   // 流れ（背景）には残像・回転なし。大きさ＝表示する周波数の範囲
+const DEFM={wave:{trail:0},img:{trail:0,pulse:true},text:{trail:0,style:0,dens:1,spd:1,langs:[],vlang:''}};   // Text の style：0 Words／1 Sounds／2 Voice（歌声を文字に）。langs＝表示する言語の番号（空＝Random Mix）   // オシロは流れる線なので残像なしが基本
 const def=k=>({...DEF,...(DEFM[k]||{})});
 let cfg={};MODES.forEach(([k])=>cfg[k]=def(k));
 try{const sv=JSON.parse(localStorage.getItem('sv-cfg')||'null');if(sv)for(const k in cfg)Object.assign(cfg[k],sv[k]||{})}catch(e){}
@@ -511,7 +512,7 @@ function seqToScripts(q){
 }
 const DRAW={
   text(g,s,lvl,h){
-    // 言葉は Flow・Scope と同じ速さで横に流れる。左から読む文字は右から左へ、右から読む文字（アラビア語）は左から右へ
+    // 言葉は横に流れる（段ごとに速さが違い、Speed で全体を変える）。左から読む文字は右から左へ、右から読む文字（アラビア語）は左から右へ
     const now=performance.now()/1000,dt=Math.min(0.1,now-(this.t||now));this.t=now;
     const style=s.style||0;if(style!==this.style){words=[];this.style=style}
     const onset=feat.flux>0.06*1.5/s.gain&&lvl>0.05;if(onset)feat.onsets.push(now);feat.onsets=feat.onsets.filter(t=>now-t<4);
@@ -523,7 +524,8 @@ const DRAW={
       // 逆向きの言葉がいる段は使わない（すれ違いで重ならないように）。同じ向きなら前の言葉が入りきっていること
       const free=[...Array(LANES).keys()].filter(L=>words.every(w=>w.lane!==L||(w.dir===dir&&(dir<0?w.x+w.wid/2<edge-fs:w.x-w.wid/2>-edge+fs))));
       if(!free.length)return;lastWord=now;const lane=one(free);
-      words.push({...wd,li,fs,wid,dir,lane,x:dir<0?edge+wid/2:-edge-wid/2,y:(lane-(LANES-1)/2)*laneH,t0:now,dh:(Math.random()-0.5)*60});return true};
+      const inLane=words.find(w=>w.lane===lane),v=inLane?inLane.v:0.55+Math.random()*0.95;
+      words.push({...wd,li,fs,wid,dir,lane,v,x:dir<0?edge+wid/2:-edge-wid/2,y:(lane-(LANES-1)/2)*laneH,t0:now,dh:(Math.random()-0.5)*60});return true};
     const put=(c,big)=>{const li=pickLi(c);if(li<0)return;spawn({txt:txtOf(c,li),font:FONTS.at(li)},big,li)};
     // 挨拶：鳴り始め／鳴り終わり（Words だけ）
     if(lvl>0.08){if(feat.quiet>1.5&&style===0)put(one(GREET.start),true);feat.quiet=0;feat.active=true}
@@ -535,7 +537,7 @@ const DRAW={
       if(style===1){const opts=soundOpts(seqToScripts(soundSeq(lvl,onset))),[txt,font,li]=one(opts);spawn({txt,font},false,li)}
       else{const li=pickLang();spawn({txt:randWord(li),font:FONTS.at(li)},false,li)}
     }
-    for(const w of words)w.x+=w.dir*speed*dt;
+    for(const w of words)w.x+=w.dir*speed*(s.spd||1)*w.v*dt;   // 段ごとの速さ × Speed
     words=words.filter(w=>w.dir<0?w.x+w.wid/2>-edge:w.x-w.wid/2<edge);
     g.textAlign='center';g.textBaseline='middle';
     for(const w of words){
