@@ -109,7 +109,7 @@
   .pics button{width:34px;height:34px;padding:0;background-size:cover;background-position:center;font-size:11px;font-weight:600;text-shadow:0 0 3px #000,0 0 2px #000}
   .pics button.on{box-shadow:0 0 0 2px rgba(255,210,110,.95)}
   #imgRow .segb button.on,#trRow .segb button.on{background:rgba(120,200,255,.25);border-color:rgba(120,200,255,.6)}#bLang{text-align:left;overflow:hidden;text-overflow:ellipsis}
-  #msg{position:fixed;top:35%;left:0;right:0;text-align:center;font-size:16px;line-height:1.8;padding:0 24px}
+  #msg{position:fixed;z-index:15;pointer-events:none;top:35%;left:0;right:0;text-align:center;font-size:16px;line-height:1.8;padding:0 24px}
   #msg b{font-size:24px;font-weight:600;letter-spacing:.05em}
   #msg .start{pointer-events:auto;margin:8px 0 2px;padding:10px 28px;font-size:17px;border-radius:24px;background:rgba(80,200,140,.22);border-color:rgba(110,230,160,.75);color:#dfffe9}
   #msg.top .start{padding:7px 22px;font-size:15px;margin:4px 0}
@@ -236,7 +236,7 @@
       <div class="btns"><button id="bAdj">⚙ <span id="adjName">Ring</span></button></div>
     </div>
     <div class="sec"><span class="cap">PRESET</span>
-      <div class="btns" id="presets"><button id="bSave">Save</button></div><button id="bData" title="Export / Import settings and pictures">Data…</button>
+      <div class="btns" id="presets"><button id="bSave">Save</button><button id="bData" title="Export / Import settings and pictures">Data…</button></div>
     </div>
     <div class="sec"><span class="cap">POSITION</span>
       <div class="btns">
@@ -385,7 +385,7 @@ function upd(){
   document.querySelectorAll('#adj [data-p]').forEach(d=>{const p=d.dataset.p;d.style.display=(HIDE[t]||[]).includes(p)?'none':'';d.querySelector('input').value=cfg[t][p];setP(d.querySelector('input'))});
 }
 // 調整の小窓：Adjust で開閉。開いている間は操作パネルを隠さない
-function showAdj(v){$('adj').hidden=!v;$('bAdj').classList.toggle('open',v);if(v)$('ui').scrollTop=0;pokeUI()}   // 開いたら小窓の上から見せる
+function showAdj(v){$('adj').hidden=!v;$('bAdj').classList.toggle('open',v);if(v)$('ui').scrollTop=(typeof att!=='undefined'&&att)?1e6:0;pokeUI();   /* デモ中は、画面が低くてもボタンが見えるようにパネルの下側を出す */if(window.layoutMsg)layoutMsg()}   // 開いたら小窓の上から見せる
 $('bAdj').onclick=()=>showAdj($('adj').hidden);$('bClose').onclick=()=>showAdj(false);
 document.querySelectorAll('#adj [data-p]').forEach(d=>d.querySelector('input').addEventListener('input',e=>{const t=target();if(!t)return;let v=+e.target.value;if((d.dataset.p==='rot'||d.dataset.p==='orb')&&Math.abs(v)<=10){v=0;e.target.value=0}   // Rotation は0の近くで吸い付く
   cfg[t][d.dataset.p]=v;setP(e.target);save();if(d.dataset.p==='pint')drawPics()}));   // save() の中で applyBri（Image の hue-rotate も）
@@ -862,14 +862,19 @@ function startAttract(){
   const m=$('msg');m.style.display='';m.classList.add('top');
   m.innerHTML='<b>Schumai</b><br><button class="start">▶ Start</button><br><span id="cap"></span><div class="cr">© 2026 Studio T2R0</div>';
 }
-function stopAttract(){
+function stopAttract(keepLayout){
   if(!att)return;att=false;
   cfg=JSON.parse(attSnap.cfg);order=attSnap.order;for(const k in ang)ang[k]=orbA[k]=0;
   MODES.forEach(([k])=>clr(k));waveHist.length=0;
   document.querySelectorAll('#adj .sl').forEach(d=>d.classList.remove('demo'));
-  showAdj(false);upd();applyBri();
-  const m=$('msg');m.classList.remove('top');m.innerHTML=START_MSG;if(src)m.style.display='none';
+  if(!keepLayout)showAdj(false);upd();applyBri();
+  const m=$('msg');m.classList.remove('top');m.innerHTML=START_MSG;if(src)m.style.display='none';layoutMsg();
 }
+// 開始画面の文字と ▶ Start を、操作パネルの上の空いている所のまん中に置く（パネルに隠れて押せなくならないように）
+function layoutMsg(){const m=$('msg');if(m.classList.contains('top')){m.style.top='';return}
+  const u=$('ui').getBoundingClientRect().top,h=m.offsetHeight;m.style.top=Math.max(8,Math.min(innerHeight*0.35,(u-h)/2))+'px'}
+addEventListener('resize',()=>setTimeout(layoutMsg,50));
+try{new ResizeObserver(()=>layoutMsg()).observe($('ui'))}catch(e){}   // パネルの高さが変わったら合わせ直す
 // プリセット（5つ）：全部の見せ方の調整値・場所・表示中の見せ方を保存。
 // 押す＝呼び出す。Save を押してから番号を押す＝今の状態を保存（緑の枠＝保存済み）。Mac は Shift+1〜5 で呼び出し
 let presets=[];try{presets=JSON.parse(localStorage.getItem('sv-presets')||'[]')}catch(e){}
@@ -928,7 +933,13 @@ $('bStop').onclick=()=>{stopSrc();if(voiceOn)setStyle(0);$('dev').style.display=
   showAdj(false);$('msg').innerHTML=START_MSG;$('msg').style.display='';setTimeout(startAttract,0)};
 function armIdle(){clearTimeout(attIdle);attIdle=setTimeout(()=>{if(!src)startAttract()},30000)}
 // デモを止めるのは、操作パネルを使ったときと、設定を変えるキーを押したときだけ。画面のクリックや F（全画面）・H では止めない
-addEventListener('pointerdown',e=>{if(e.target.closest('#ui,.sheet'))stopAttract();armIdle()},true);
+// デモ中にパネルを触ったとき：デモは止めるが、指を離して押した操作が終わるまでパネルの形は変えない
+// （先に小窓を閉じるとボタンの位置がずれて、押したボタンが反応しなくなるため）
+addEventListener('pointerdown',e=>{if(att&&e.target.closest('#ui,.sheet')){const t=e.target,inAdj=!!t.closest('#adj'),isAdjBtn=!!t.closest('#bAdj');stopAttract(true);
+    let done=false;const fin=()=>{if(done)return;done=true;removeEventListener('click',fin,true);
+      setTimeout(()=>{if(isAdjBtn)showAdj(true);else if(!inAdj)showAdj(false);layoutMsg()},0)};
+    addEventListener('click',fin,true);setTimeout(fin,800)}
+  armIdle()},true);
 addEventListener('keydown',e=>{if(/^[1-7acdmrs]$/i.test(e.key)||/^Arrow(Up|Down)$/.test(e.key))stopAttract();armIdle()},true);
 startAttract();
 requestAnimationFrame(frame);
