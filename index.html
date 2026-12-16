@@ -353,8 +353,11 @@ function hideMsg(){$('msg').style.display='none';$('bStop').classList.add('live'
 // UIは操作がないと消える。画面タップで再表示
 let uiT;function pokeUI(){$('ui').classList.remove('hide');clearTimeout(uiT);uiT=setTimeout(()=>{if(src&&$('adj').hidden&&$('langs').hidden)$('ui').classList.add('hide')},4000)}
 // パネルが隠れているときの最初のタッチは、パネルを出すだけ（見せ方は動かさない）
-let uiWasHidden=false;addEventListener('pointerdown',e=>{uiWasHidden=$('ui').classList.contains('hide')},true);
-addEventListener('pointerdown',pokeUI);let hideUntil=0;addEventListener('pointermove',e=>{if(performance.now()<hideUntil&&!e.buttons)return;if(e.pointerType==='mouse'||!$('ui').classList.contains('hide'))pokeUI()});pokeUI();
+// パネルが隠れているとき：画面を「タップ」するとパネルが出る。「ドラッグ」すると、パネルは出さずに見せ方だけ動く（全画面のまま位置を変えられる）
+let uiWasHidden=false,hidDown=null;
+addEventListener('pointerdown',e=>{uiWasHidden=$('ui').classList.contains('hide');hidDown=uiWasHidden&&!e.target.closest('#ui,.sheet')?{x:e.clientX,y:e.clientY,moved:false}:null},true);
+addEventListener('pointerdown',e=>{if(!hidDown)pokeUI()});
+addEventListener('pointerup',()=>{if(hidDown&&(!hidDown.moved||!follow))pokeUI();hidDown=null});   // Locked のときは動かせないのでパネルを出すlet hideUntil=0;addEventListener('pointermove',e=>{if(performance.now()<hideUntil&&!e.buttons)return;if(e.pointerType==='mouse'||!$('ui').classList.contains('hide'))pokeUI()});pokeUI();
 // Hide：すぐにパネルを隠す（画面に触れるとまた出る）
 $('bHide').onclick=e=>{e.stopPropagation();showAdj(false);clearTimeout(uiT);hideUntil=performance.now()+1500;setTimeout(()=>{$('ui').classList.add('hide')},0)};   // Mac はマウスを少し動かしても1.5秒は出さない
 
@@ -364,10 +367,11 @@ let drag=false;
 function aim(e){
   if(att)return;   // デモ中は画面をクリックしても中心を動かさない
   if(e.type==='pointerdown'){drag=!e.target.closest('#ui')&&!uiWasHidden}   // パネルを出すためのタッチでは動かさない
+  if(e.type==='pointermove'&&hidDown&&e.buttons){if(!hidDown.moved&&Math.hypot(e.clientX-hidDown.x,e.clientY-hidDown.y)>12){hidDown.moved=true;drag=true}}   // 隠れたままドラッグ → 動かす
   if(!follow||!drag||e.target.closest('#ui')&&e.type==='pointerdown')return;
   if(e.type==='pointermove'&&!e.buttons){drag=false;return}
   const t=target();if(!t||t==='flow')return;cfg[t].x=e.clientX/innerWidth;cfg[t].y=e.clientY/innerHeight;saveSoon()}
-addEventListener('pointerup',()=>drag=false);addEventListener('pointercancel',()=>drag=false);
+addEventListener('pointerup',()=>drag=false);addEventListener('pointercancel',()=>{drag=false;hidDown=null});
 addEventListener('pointermove',aim);addEventListener('pointerdown',aim);
 function setFollow(v){follow=v;$('bFollow').classList.toggle('on',v);$('bFollow').textContent=v?'Follow':'Locked'}
 $('bFollow').onclick=()=>setFollow(!follow);
