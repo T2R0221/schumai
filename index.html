@@ -89,6 +89,10 @@
   #langRow{order:11}
   .pics{display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0}
   #picSec[hidden],#plSec[hidden]{display:none}
+  .dtbox{border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:8px 10px;margin-top:8px}
+  .dtbox b{display:block;font-size:13px;color:#fd8;margin-bottom:4px}
+  .dtbox label{display:flex;align-items:center;gap:8px;font-size:13px;padding:4px 0}
+  .dtbox input[type=checkbox]{width:18px;height:18px;accent-color:#7cf}
   .pl{align-items:center}.pl input[type=range]{accent-color:#7cf;height:24px}
   #plSeek{width:min(240px,40vw)}#plVol{width:80px}.vol{display:inline-flex;align-items:center;gap:4px;font-size:14px}
   #plTime{font-size:12px;color:#aab;font-variant-numeric:tabular-nums;min-width:82px}
@@ -162,6 +166,24 @@
   <p class="note" id="saveNote" style="margin:0 0 10px"></p>
   <div class="head" style="justify-content:flex-end;margin:0"><button id="saveNo">Cancel</button><button id="saveYes" class="on">Save</button></div>
 </div></div>
+<div id="dataSheet" class="sheet" hidden><div class="card">
+  <div class="head"><span class="ttl">Settings data</span><button id="dtDone">Done</button></div>
+  <p class="note" style="margin:0 0 8px">Move your setup to another device or browser: export a file here, then import it there.</p>
+  <div class="dtbox"><b>Export</b>
+    <label><input type="checkbox" id="exSet" checked> Settings &amp; presets</label>
+    <label><input type="checkbox" id="exProg" checked> Picture program</label>
+    <label><input type="checkbox" id="exPics" checked> Pictures <span id="exPicsN"></span></label>
+    <div class="head" style="justify-content:flex-end;margin:6px 0 0"><button id="exGo" class="on">Export file</button></div></div>
+  <div class="dtbox"><b>Import</b>
+    <div id="imInfo" class="note" style="margin:4px 0">Pick a Schumai settings file (.json).</div>
+    <div id="imOpts" hidden>
+      <label><input type="checkbox" id="imSet" checked> Settings &amp; presets</label>
+      <label><input type="checkbox" id="imProg" checked> Picture program</label>
+      <label><input type="checkbox" id="imPics" checked> Pictures</label>
+      <p class="note" style="margin:4px 0 0">What you import replaces what is on this device.</p></div>
+    <div class="head" style="justify-content:flex-end;margin:6px 0 0"><button id="imPick">Choose file…</button><button id="imGo" class="on" hidden>Import</button></div>
+    <input id="imFile" type="file" accept=".json,application/json" hidden></div>
+</div></div>
 <div id="toast" hidden></div>
 <div id="ui">
   <div id="adj" hidden>
@@ -214,7 +236,7 @@
       <div class="btns"><button id="bAdj">⚙ <span id="adjName">Ring</span></button></div>
     </div>
     <div class="sec"><span class="cap">PRESET</span>
-      <div class="btns" id="presets"><button id="bSave">Save</button></div>
+      <div class="btns" id="presets"><button id="bSave">Save</button></div><button id="bData" title="Export / Import settings and pictures">Data…</button>
     </div>
     <div class="sec"><span class="cap">POSITION</span>
       <div class="btns">
@@ -852,6 +874,37 @@ function stopAttract(){
 // 押す＝呼び出す。Save を押してから番号を押す＝今の状態を保存（緑の枠＝保存済み）。Mac は Shift+1〜5 で呼び出し
 let presets=[];try{presets=JSON.parse(localStorage.getItem('sv-presets')||'[]')}catch(e){}
 let saving=false;
+// ── 書き出し・読み込み（設定・プリセット・画像の出し方プログラム・画像を1つの JSON ファイルに）──
+// 入力機器（端末ごとに違う）と Voice の確認は入れない
+let imData=null;
+function dataInfo(){const mb=pics.reduce((a,p)=>a+p.url.length,0)/1048576;$('exPicsN').textContent=pics.length?`(${pics.length}, about ${mb<0.1?'0.1':mb.toFixed(1)} MB)`:'(none)';$('exPics').disabled=!pics.length;if(!pics.length)$('exPics').checked=false;else if(!$('exPics').dataset.touched)$('exPics').checked=true}
+$('bData').onclick=()=>{dataInfo();imData=null;$('imOpts').hidden=true;$('imGo').hidden=true;$('imInfo').textContent='Pick a Schumai settings file (.json).';$('dataSheet').hidden=false};
+$('dtDone').onclick=()=>{$('dataSheet').hidden=true;pokeUI()};
+$('dataSheet').onclick=e=>{if(e.target.id==='dataSheet')$('dataSheet').hidden=true};
+$('exGo').onclick=()=>{const d={app:'Schumai',ver:1,date:new Date().toISOString()};
+  if($('exSet').checked){d.cfg=cfg;d.order=order;d.presets=presets;try{d.vol=localStorage.getItem('sv-vol')}catch(e){}}
+  if($('exProg').checked)d.prog=prog;
+  if($('exPics').checked&&pics.length)d.pics=pics.map(p=>p.url);
+  if(!d.cfg&&!d.prog&&!d.pics){toast('Nothing to export');return}
+  const blob=new Blob([JSON.stringify(d)],{type:'application/json'}),a=document.createElement('a'),t=new Date(),z=n=>String(n).padStart(2,'0');
+  a.href=URL.createObjectURL(blob);a.download=`schumai-settings-${t.getFullYear()}${z(t.getMonth()+1)}${z(t.getDate())}-${z(t.getHours())}${z(t.getMinutes())}.json`;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Exported '+a.download)};
+$('imPick').onclick=()=>$('imFile').click();
+$('imFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const d=JSON.parse(await f.text());if(d.app!=='Schumai')throw 0;imData=d}catch(err){imData=null;$('imInfo').textContent='This is not a Schumai settings file.';$('imOpts').hidden=true;$('imGo').hidden=true;return}
+  const has=[imData.cfg?'settings & '+((imData.presets||[]).filter(Boolean).length)+' presets':'',imData.prog?(imData.prog.length+' program steps'):'',imData.pics?(imData.pics.length+' pictures'):''].filter(Boolean);
+  $('imInfo').textContent=f.name+' — '+has.join(', ')+(imData.date?' (saved '+imData.date.slice(0,10)+')':'');
+  $('imSet').checked=!!imData.cfg;$('imSet').disabled=!imData.cfg;$('imProg').checked=!!imData.prog;$('imProg').disabled=!imData.prog;$('imPics').checked=!!imData.pics;$('imPics').disabled=!imData.pics;
+  $('imOpts').hidden=false;$('imGo').hidden=false};
+$('imGo').onclick=async()=>{const d=imData;if(!d)return;const done=[];
+  if(d.cfg&&$('imSet').checked){MODES.forEach(([k])=>{cfg[k]=Object.assign(def(k),d.cfg[k]||{})});if(Array.isArray(d.order))order=d.order.filter(k=>MODES.some(m=>m[0]===k));
+    presets=Array.isArray(d.presets)?d.presets:[];try{localStorage.setItem('sv-presets',JSON.stringify(presets))}catch(e){}
+    if(d.vol!=null){try{localStorage.setItem('sv-vol',d.vol)}catch(e){}$('plVol').value=d.vol;if(plGain)plGain.gain.value=+d.vol}
+    curPreset=-1;cfg.text.style=0;for(const k in ang)ang[k]=orbA[k]=0;MODES.forEach(([k])=>clr(k));save();applyBri();drawPresets();done.push('settings')}
+  if(d.pics&&$('imPics').checked){pics=[];d.pics.forEach(addPic);await savePics();slIdx=slPrev=0;done.push(d.pics.length+' pictures')}
+  if(d.prog&&$('imProg').checked){prog=d.prog;saveProg();pgIdx=0;done.push('program')}
+  cfg.img.psel=Math.min(cfg.img.psel||0,Math.max(0,pics.length-1));save();drawPics();upd();
+  $('dataSheet').hidden=true;toast('Imported: '+done.join(', '))};
 function setSaving(v){saving=v;$('bSave').classList.toggle('on',v);$('presets').classList.toggle('saving',v);$('bSave').textContent=v?'Pick 1–5':'Save'}
 function drawPresets(){[...$('presets').querySelectorAll('.ps')].forEach((b,i)=>{b.classList.toggle('has',!!presets[i]);b.classList.toggle('cur',i===curPreset);b.classList.toggle('mod',i===curPreset&&curMod)})}
 for(let i=0;i<5;i++){const b=document.createElement('button');b.className='ps';b.textContent=i+1;$('presets').insertBefore(b,$('bSave'));
