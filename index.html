@@ -217,7 +217,7 @@
         <button id="bMic">Input</button>
         <select id="dev" style="display:none"></select>
         <button id="bDemo">Demo</button>
-        <label class="file">File<input id="file" type="file" accept="audio/*"></label>
+        <label class="file">File<input id="file" type="file" accept="audio/*,video/*,.mp3,.m4a,.aac,.wav,.aif,.aiff,.caf,.flac,.ogg,.opus,.mp4,.m4v,.mov"></label>
         <button id="bStop">■ Stop</button>
       </div>
     </div>
@@ -325,6 +325,7 @@ $('file').onchange=e=>{
   plGain=ac.createGain();plGain.gain.value=+$('plVol').value;src.connect(plGain).connect(ac.destination);   // 音量は聞こえる音だけ。図形は元の音で動く
   mediaEl.play();hideMsg();e.target.value='';
   $('plName').textContent=f.name;$('plSec').hidden=false;plDraw();
+  mediaEl.onerror=()=>toast('This file cannot be played here (try MP3, M4A, WAV or AAC)',6000);   // 読めない形式のとき
   mediaEl.ontimeupdate=plDraw;mediaEl.onplay=mediaEl.onpause=mediaEl.onended=plDraw;mediaEl.onloadedmetadata=plDraw;
 };
 // ── PLAYER：File の曲を操作（再生・一時停止・停止・位置・音量・くり返し）──
