@@ -242,7 +242,7 @@
       <div class="btns">
         <button id="bFollow" class="on">Follow</button>
         <button id="bCenter">Center</button>
-        <button id="bFull">Full screen</button>
+        <button id="bFull">Full screen</button><button id="bHide" title="Hide the panel now (tap the screen to bring it back)">Hide ▾</button>
       </div>
     </div>
   </div>
@@ -352,14 +352,18 @@ function hideMsg(){$('msg').style.display='none';$('bStop').classList.add('live'
 
 // UIは操作がないと消える。画面タップで再表示
 let uiT;function pokeUI(){$('ui').classList.remove('hide');clearTimeout(uiT);uiT=setTimeout(()=>{if(src&&$('adj').hidden&&$('langs').hidden)$('ui').classList.add('hide')},4000)}
-addEventListener('pointerdown',pokeUI);addEventListener('pointermove',pokeUI);pokeUI();
+// パネルが隠れているときの最初のタッチは、パネルを出すだけ（見せ方は動かさない）
+let uiWasHidden=false;addEventListener('pointerdown',e=>{uiWasHidden=$('ui').classList.contains('hide')},true);
+addEventListener('pointerdown',pokeUI);let hideUntil=0;addEventListener('pointermove',e=>{if(performance.now()<hideUntil&&!e.buttons)return;if(e.pointerType==='mouse'||!$('ui').classList.contains('hide'))pokeUI()});pokeUI();
+// Hide：すぐにパネルを隠す（画面に触れるとまた出る）
+$('bHide').onclick=e=>{e.stopPropagation();showAdj(false);clearTimeout(uiT);hideUntil=performance.now()+1500;setTimeout(()=>{$('ui').classList.add('hide')},0)};   // Mac はマウスを少し動かしても1.5秒は出さない
 
 // 中心：追従オン＝対象の見せ方が指／マウスについていく。オフ＝その場で止まる。「中央に戻す」で対象を画面中央へ（追従はオフ）
 // マウスも指と同じ：クリックした所へ移し、押したままドラッグしている間だけついてくる（離すとその場に止まる）
 let drag=false;
 function aim(e){
   if(att)return;   // デモ中は画面をクリックしても中心を動かさない
-  if(e.type==='pointerdown'){drag=!e.target.closest('#ui')}
+  if(e.type==='pointerdown'){drag=!e.target.closest('#ui')&&!uiWasHidden}   // パネルを出すためのタッチでは動かさない
   if(!follow||!drag||e.target.closest('#ui')&&e.type==='pointerdown')return;
   if(e.type==='pointermove'&&!e.buttons){drag=false;return}
   const t=target();if(!t||t==='flow')return;cfg[t].x=e.clientX/innerWidth;cfg[t].y=e.clientY/innerHeight;saveSoon()}
