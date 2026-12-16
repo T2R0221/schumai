@@ -277,6 +277,8 @@ addEventListener('resize',resize);resize();
 
 let silT=0,silWarned=false,micName='';
 let ac,an,src,demoNodes=[],tbuf,fbuf,mediaEl,vdest;   // vdest＝Voice に渡す音（Schumai の入力そのもの）
+// iPhone：Web Audio の音は、消音モード（本体横のスイッチ）だと鳴らない。曲・デモは「再生」扱いにして消音モードでも鳴らす（iOS 16.4 以降）
+function setSession(t){try{if(navigator.audioSession&&navigator.audioSession.type!==t)navigator.audioSession.type=t}catch(e){}}
 function ensureCtx(){
   if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();an=ac.createAnalyser();an.fftSize=4096;an.smoothingTimeConstant=0.8;
     tbuf=new Float32Array(an.fftSize);fbuf=new Uint8Array(an.frequencyBinCount);
@@ -290,7 +292,7 @@ function stopSrc(){
   src=null;['bMic','bDemo'].forEach(i=>$(i).classList.remove('on'));$('bStop').classList.remove('live');
 }
 async function startMic(deviceId){
-  ensureCtx();stopSrc();
+  setSession('play-and-record');ensureCtx();stopSrc();
   let saved='';try{saved=localStorage.getItem('sv-dev')||''}catch(e){}
   const want=deviceId||saved;
   try{
@@ -310,7 +312,7 @@ $('msg').addEventListener('click',e=>{if(e.target.closest('.start')){stopAttract
 $('dev').onchange=e=>startMic(e.target.value);
 // デモ：7.83Hz のゆらぎをもつドローン
 $('bDemo').onclick=()=>{
-  ensureCtx();stopSrc();
+  setSession('playback');ensureCtx();stopSrc();
   const out=ac.createGain();out.gain.value=0.18;out.connect(an);out.connect(ac.destination);
   const lfo=ac.createOscillator();lfo.frequency.value=7.83;const lg=ac.createGain();lg.gain.value=0.5;lfo.connect(lg);
   const amp=ac.createGain();amp.gain.value=0.5;lg.connect(amp.gain);amp.connect(out);
@@ -319,11 +321,11 @@ $('bDemo').onclick=()=>{
   lfo.start();demoNodes.push(lfo,lg,amp,out);src=out;$('bDemo').classList.add('on');hideMsg();
 };
 $('file').onchange=e=>{
-  const f=e.target.files[0];if(!f)return;ensureCtx();stopSrc();
+  const f=e.target.files[0];if(!f)return;setSession('playback');ensureCtx();stopSrc();
   mediaEl=new Audio(URL.createObjectURL(f));mediaEl.loop=$('plLoop').classList.contains('on');
   src=ac.createMediaElementSource(mediaEl);src.connect(an);
   plGain=ac.createGain();plGain.gain.value=+$('plVol').value;src.connect(plGain).connect(ac.destination);   // 音量は聞こえる音だけ。図形は元の音で動く
-  mediaEl.play();hideMsg();e.target.value='';
+  mediaEl.play().catch(()=>{plDraw();toast('Tap ▶ in PLAYER to play')});hideMsg();e.target.value='';   // ファイルを選んだ直後は自動再生が止められることがある
   $('plName').textContent=f.name;$('plSec').hidden=false;plDraw();
   mediaEl.onerror=()=>toast('This file cannot be played here (try MP3, M4A, WAV or AAC)',6000);   // 読めない形式のとき
   mediaEl.ontimeupdate=plDraw;mediaEl.onplay=mediaEl.onpause=mediaEl.onended=plDraw;mediaEl.onloadedmetadata=plDraw;
@@ -333,7 +335,10 @@ let plGain=null,plDrag=false;
 const fmt=t=>isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00';
 function plDraw(){const m=mediaEl;if(!m)return;$('plPlay').textContent=m.paused?'▶':'❚❚';
   if(!plDrag&&m.duration)$('plSeek').value=Math.round(m.currentTime/m.duration*1000);$('plTime').textContent=fmt(m.currentTime)+' / '+fmt(m.duration)}
-function plToggle(){const m=mediaEl;if(!m)return;if(m.paused){ensureCtx();m.play()}else m.pause();plDraw()}
+function plToggle(){const m=mediaEl;if(!m)return;if(m.paused){setSession('playback');ensureCtx();if(ac.state!=='running')ac.resume();m.play().catch(err=>toast('Could not play: '+(err&&err.name||'')));
+    setTimeout(()=>{if(ac&&ac.state!=='running')ac.resume().catch(()=>{});if(/iP(hone|ad|od)/.test(navigator.userAgent)&&!navigator.audioSession&&!plTip){plTip=true;toast('No sound? Turn off Silent mode (the switch on the side)',6000)}},600)}
+  else m.pause();plDraw()}
+let plTip=false;
 $('plPlay').onclick=plToggle;
 $('plStop').onclick=()=>{const m=mediaEl;if(!m)return;m.pause();m.currentTime=0;plDraw()};
 $('plSeek').oninput=e=>{plDrag=true;const m=mediaEl;if(m&&m.duration)$('plTime').textContent=fmt(e.target.value/1000*m.duration)+' / '+fmt(m.duration)};
