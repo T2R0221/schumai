@@ -852,7 +852,7 @@ function attTick(now){
     attStep=i;for(const k of st.on)if(!order.includes(k)){clr(k);if(k==='wave')waveHist.length=0;if(k==='text')words=[]}
     MODES.forEach(([k])=>{if(!st.on.includes(k))clr(k)});
     MODES.forEach(([k])=>{cfg[k].orb=0;cfg[k].orbR=0});if(st.pre)for(const t of st.on)Object.assign(cfg[t],st.pre);
-    order=[...st.on];upd();showAdj(true);
+    order=[...st.on];upd();showAdj(!smallDemo());   /* スマホなど狭い画面では、デモ中は調整の小窓を出さない（▶ Start と見せ方が隠れないように） */
     document.querySelectorAll('#adj .sl').forEach(d=>d.classList.toggle('demo',d.dataset.p===st.p));
     $('cap').textContent=st.c;
   }
@@ -941,6 +941,7 @@ drawPresets();
 // Stop：入力・デモ音・曲を止めて開始画面（デモ表示）に戻る
 $('bStop').onclick=()=>{stopSrc();if(voiceOn)setStyle(0);$('dev').style.display='none';MODES.forEach(([k])=>clr(k));waveHist.length=0;
   showAdj(false);$('msg').innerHTML=START_MSG;$('msg').style.display='';setTimeout(startAttract,0)};
+function smallDemo(){return innerWidth<=600||innerHeight<=500}
 function armIdle(){clearTimeout(attIdle);attIdle=setTimeout(()=>{if(!src)startAttract()},30000)}
 // デモを止めるのは、操作パネルを使ったときと、設定を変えるキーを押したときだけ。画面のクリックや F（全画面）・H では止めない
 // デモ中にパネルを触ったとき：デモは止めるが、指を離して押した操作が終わるまでパネルの形は変えない
