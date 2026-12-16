@@ -24,6 +24,7 @@
   #ui{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));
       padding-left:calc(12px + env(safe-area-inset-left));padding-right:calc(12px + env(safe-area-inset-right));
       display:flex;flex-direction:column;gap:8px;background:linear-gradient(transparent,rgba(0,0,0,.8) 30%);transition:opacity .6s}
+  #ui{box-sizing:border-box;max-height:100dvh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}   /* 画面より高くなったら、パネル全体をスクロール */
   #ui.hide{opacity:0;pointer-events:none}
   .bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:flex-end}
   .sec{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -128,7 +129,8 @@
     button,select,label.file{padding:6px 9px;font-size:13px;border-radius:8px}
     .btns{gap:5px}
     .sl span{width:70px;font-size:12px}
-    #adj{padding:8px 10px 10px}
+    #adj{padding:8px 10px 10px;max-height:none;overflow:visible}   /* 狭い画面は小窓ではなくパネル全体をスクロール */
+    .pl{flex-wrap:wrap}#plSeek{flex:1 1 120px;min-width:90px;width:auto}#plName{max-width:100%}
   }
   @media (max-height:500px){#msg:not(.top){top:calc(10px + env(safe-area-inset-top));font-size:14px;line-height:1.5}#msg b{font-size:20px}.cr{font-size:14px;margin-top:4px}}
   @media (max-width:420px){.sliders{grid-template-columns:minmax(0,1fr)}.sl{order:0!important}}
@@ -361,7 +363,7 @@ function upd(){
   document.querySelectorAll('#adj [data-p]').forEach(d=>{const p=d.dataset.p;d.style.display=(HIDE[t]||[]).includes(p)?'none':'';d.querySelector('input').value=cfg[t][p];setP(d.querySelector('input'))});
 }
 // 調整の小窓：Adjust で開閉。開いている間は操作パネルを隠さない
-function showAdj(v){$('adj').hidden=!v;$('bAdj').classList.toggle('open',v);pokeUI()}
+function showAdj(v){$('adj').hidden=!v;$('bAdj').classList.toggle('open',v);if(v)$('ui').scrollTop=0;pokeUI()}   // 開いたら小窓の上から見せる
 $('bAdj').onclick=()=>showAdj($('adj').hidden);$('bClose').onclick=()=>showAdj(false);
 document.querySelectorAll('#adj [data-p]').forEach(d=>d.querySelector('input').addEventListener('input',e=>{const t=target();if(!t)return;let v=+e.target.value;if((d.dataset.p==='rot'||d.dataset.p==='orb')&&Math.abs(v)<=10){v=0;e.target.value=0}   // Rotation は0の近くで吸い付く
   cfg[t][d.dataset.p]=v;setP(e.target);save();if(d.dataset.p==='pint')drawPics()}));   // save() の中で applyBri（Image の hue-rotate も）
